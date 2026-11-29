@@ -218,11 +218,13 @@
           </label>
         <% }) %>
       </div>
-      <% (product.styles || []).forEach(st => { const b = blanks.find(x => String(x._id) === String(st.blank)); if (!b) return; const cost = costOf(b), own = st.prices || {}; const anyOwn = Object.keys(own).length; %>
+      <%# Every blank gets its colors / sizes / prices here; only the ticked ones show (ticking one opens it right away) %>
+      <% blanks.forEach(b => { const st = styleOf(b._id) || {}; const ticked = chosen.has(String(b._id)); const cost = costOf(b), own = st.prices || {}; const anyOwn = Object.keys(own).length; %>
         <% const mineC = (st.colors || []).length ? st.colors : (b.colors || []); const hexC = Object.fromEntries((b.allColors || []).map(c => [c.title, c.hex])); %>
         <% const mineS = (st.sizes || []).length ? st.sizes : (b.sizes || []); %>
-        <details class="ps-prices ps-colors" <%= (st.colors || []).length || (st.sizes || []).length ? 'open' : '' %>><summary><b><%= b.name %>: colors &amp; sizes for this design</b> <span class="muted" style="font-size:13px"><span data-ccount><%= mineC.length %> of <%= (b.colors || []).length %></span> colors · <%= mineS.length %> of <%= (b.sizes || []).length %> sizes</span></summary>
-          <input type="hidden" name="colorsShown_<%= b._id %>" value="1">
+        <div class="ps-for" data-for="<%= b._id %>" <%= ticked ? '' : 'hidden' %>>
+        <details class="ps-prices ps-colors" <%= !st.blank || (st.colors || []).length || (st.sizes || []).length ? 'open' : '' %>><summary><b><%= b.name %>: colors &amp; sizes Printify makes</b> <span class="muted" style="font-size:13px"><span data-ccount><%= mineC.length %> of <%= (b.colors || []).length %></span> colors · <%= mineS.length %> of <%= (b.sizes || []).length %> sizes</span></summary>
+          <input type="hidden" name="colorsShown_<%= b._id %>" value="1" <%= ticked ? '' : 'disabled' %>>
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0"><span style="font-size:14px">Sizes:</span>
             <div class="ps-szs"><% (b.sizes || []).forEach(z => { %><label><input type="checkbox" name="sizes_<%= b._id %>" value="<%= z %>" <%= mineS.includes(z) ? 'checked' : '' %>><%= z %></label><% }) %></div></div>
           <div style="display:flex;gap:8px;margin:6px 0 10px"><button class="btn ghost" type="button" data-call style="padding:6px 10px">All</button><button class="btn ghost" type="button" data-cnone style="padding:6px 10px">None</button></div>
@@ -239,6 +241,7 @@
           </tbody></table></div>
           <p class="muted" style="margin:4px 0 0;font-size:12px">Leave a box empty to use the blank's price. You keep = price − Printify's cost − Stripe's fee. Send to Printify again after changing prices.</p>
         </details>
+        </div>
       <% }) %>
       <% (product.styles || []).forEach(st => { const b = blanks.find(x => String(x._id) === String(st.blank)); const m = mockupList(st); if (!b || !m.length) return; %>
         <div><b style="font-size:14px"><%= b.name %>: Printify's mockups</b>
@@ -425,6 +428,14 @@
     input.addEventListener('change', () => send(input.files[0]));
   });
   document.querySelectorAll('[data-confirm]').forEach(b => b.addEventListener('click', e => { if (!window.confirm(b.dataset.confirm)) e.preventDefault(); }));
+
+  // ticking a style shows its colors, sizes and prices right away (unticking hides them)
+  document.querySelectorAll('input[name=blanks]').forEach(cb => cb.addEventListener('change', () => {
+    const box = document.querySelector(`.ps-for[data-for="${cb.value}"]`); if (!box) return;
+    box.hidden = !cb.checked;
+    box.querySelectorAll('input[name^="colorsShown_"]').forEach(i => { i.disabled = !cb.checked; });
+    if (cb.checked) { box.querySelector('details').open = true; box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  }));
 
   // per-design colors: All / None and the "N of M" count
   document.querySelectorAll('.ps-colors').forEach(box => {
