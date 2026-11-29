@@ -50,7 +50,7 @@ export async function startResync(blankId) {
       resyncJob.current = product.name;
       const st = product.styles.find(s => String(s.blank) === String(blank._id));
       try {
-        const r = await syncStyle({ product, blank, imageId: product.printifyImage.id, existing: st.products || [], prices: st.prices || {} });
+        const r = await syncStyle({ product, blank, imageId: product.printifyImage.id, existing: st.products || [], prices: st.prices || {}, colors: st.colors || [] });
         st.products = r.products; st.mockups = r.mockups; st.syncedAt = new Date(); st.error = undefined;
         resyncJob.results.push({ name: product.name, ok: true });
       } catch (e) {
@@ -102,7 +102,7 @@ export function startBackfill(items) {
         }
         await product.save();
 
-        const r = await syncStyle({ product, blank, imageId: d.image.id, existing: st.products || [], prices: st.prices || {} });
+        const r = await syncStyle({ product, blank, imageId: d.image.id, existing: st.products || [], prices: st.prices || {}, colors: st.colors || [] });
         st.products = r.products; st.mockups = r.mockups; st.syncedAt = new Date(); st.error = undefined;
         product.markModified("styles");
         await product.save();

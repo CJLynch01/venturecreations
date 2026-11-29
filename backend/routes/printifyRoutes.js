@@ -258,6 +258,15 @@ router.post("/products/:id/styles", async (req, res) => {
       if (Number.isFinite(n) && n > 0) own.set(m[2], Math.round(n * 100));
     }
     st.prices = own;
+    // this design's colors: only sent once the color list was on the page (a style ticked before saving has none yet)
+    if (b[`colorsShown_${st.blank}`] === "1") {
+      const blank = await Blank.findById(st.blank, { colors: 1 }).lean();
+      const picked = asList(b[`colors_${st.blank}`]).filter(c => blank?.colors.includes(c));
+      st.colors = blank && picked.length === blank.colors.length ? [] : picked;   // all of them = follow the blank
+    }
+  }
+  if (keep.some(st => b[`colorsShown_${st.blank}`] === "1" && !(st.colors || []).length && !asList(b[`colors_${st.blank}`]).length)) {
+    return res.redirect(`/admin/products/${product._id}/styles?problem=${encodeURIComponent("Pick at least one color for each style (or untick the style).")}`);
   }
   product.styles = keep;
   const vinyl = await vinylShirts();
@@ -276,7 +285,7 @@ router.post("/products/:id/styles", async (req, res) => {
       const blank = blanks.find(x => String(x._id) === String(st.blank));
       if (!blank) continue;
       try {
-        const r = await syncStyle({ product, blank, imageId: product.printifyImage.id, existing: st.products || [], prices: st.prices || {} });
+        const r = await syncStyle({ product, blank, imageId: product.printifyImage.id, existing: st.products || [], prices: st.prices || {}, colors: st.colors || [] });
         st.products = r.products; st.mockups = r.mockups; st.syncedAt = new Date(); st.error = undefined;
       } catch (e) { st.error = errText(e); }
     }

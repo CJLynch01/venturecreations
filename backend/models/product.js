@@ -31,6 +31,7 @@ const productSchema = new mongoose.Schema({
     products: [{ _id: false, id: String, variantIds: [Number] }],   // Printify allows 100 variants per product, so big blanks use several
     mockups: { type: Map, of: String, default: {} },               // color -> Printify mockup picture
     prices: { type: Map, of: Number, default: {} },                // this design's own price per size (cents); empty = the blank's price
+    colors: { type: [String], default: [] },                       // this design's colors on this blank; empty = all of the blank's colors
     syncedAt: Date,
     error: String,
   }],

@@ -32,7 +32,8 @@ export function offerFor(product, ctx) {
     const has = (color, size) => (b.variants || []).some(v => v.color === color && v.size === size && inPrintify.has(v.id));
     const priced = sortSizes(b.sizes || []).map(size => ({ size, price: mget(st.prices, size) || mget(b.prices, size) })).filter(s => s.price);
     const hex = Object.fromEntries((b.allColors || []).map(c => [c.title, c.hex]));
-    const colors = (b.colors || []).map(name => ({ name, hex: hex[name] || colorHex(name), photo: mget(st.mockups, name) || "",
+    const mine = (st.colors || []).length ? st.colors : (b.colors || []);       // the design's own colors, if she picked some
+    const colors = (b.colors || []).filter(name => mine.includes(name)).map(name => ({ name, hex: hex[name] || colorHex(name), photo: mget(st.mockups, name) || "",
       sizes: priced.filter(s => has(name, s.size)).map(s => s.size) })).filter(c => c.sizes.length);
     const sizes = priced.filter(s => colors.some(c => c.sizes.includes(s.size)));
     if (!sizes.length || !colors.length) continue;
