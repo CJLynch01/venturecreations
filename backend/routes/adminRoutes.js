@@ -460,7 +460,9 @@ async function renderProductForm(res, product, error = "", extra = {}) {
     const prices = (b.sizes || []).map(z => {
       const costs = (b.variants || []).filter(v => v.size === z && v.cost).map(v => v.cost);
       const extra = bp[z] && Number.isFinite(baseBlank) ? bp[z] - baseBlank : 0;
-      const start = Object.keys(own).length ? (own[z] || bp[z]) : (product.price > 0 ? Math.round(product.price * 100) + extra : bp[z]);
+      // what the shop charges now: this design's own price, else the blank's. Only a style not picked yet starts from
+      // the shirt's main price (so saving never changes a price nobody touched)
+      const start = Object.keys(own).length ? (own[z] || bp[z]) : st ? bp[z] : (product.price > 0 ? Math.round(product.price * 100) + extra : bp[z]);
       return { size: z, price: start || null, cost: costs.length ? Math.max(...costs) : null, extra };
     });
     // chosen but not in Printify yet (a new style, or colors/sizes turned on since the last send)
