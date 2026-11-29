@@ -274,6 +274,22 @@ app.get("/terms", (req, res) => {
   res.render("terms", { title: "Terms & conditions", page: "terms" });
 });
 
+// Checkout link for the Facebook and Instagram shop. Meta sends ?products=<shirt id>:<qty>,... (the ids from
+// /feeds/products.xml). Shirts need a size and color first, so one shirt opens its page; several show a short list.
+app.get("/meta-checkout", async (req, res) => {
+  const origin = /instagram/i.test(String(req.query.cart_origin || "")) ? "instagram" : "facebook";
+  if (req.session) req.session.social = { ref: origin === "instagram" ? "Instagram" : "Facebook", at: Date.now() };
+  const wanted = String(req.query.products || "").split(",").map(s => s.trim().split(":")).filter(([id]) => /^[a-f0-9]{24}$/i.test(id))
+    .slice(0, 20).map(([id, q]) => ({ id, qty: Math.max(1, Math.min(99, parseInt(q, 10) || 1)) }));
+  const found = wanted.length ? withSlugs(await Product.find({ _id: { $in: wanted.map(w => w.id) } }).lean()) : [];
+  const tag = `utm_source=${origin}&utm_medium=shop`;
+  const items = wanted.map(w => ({ ...w, product: found.find(p => String(p._id) === w.id) })).filter(i => i.product)
+    .map(i => ({ ...i, url: `${productPath(i.product)}?${tag}` }));
+  if (items.length === 1) return res.redirect(items[0].url);
+  res.locals.seo.noindex = true;
+  res.render("metaCheckout", { title: "Finish your order", items });
+});
+
 // Search Bar
 app.get("/search", searchLimiter, async (req, res) => {
   const query = String(req.query.q || "").slice(0, 60);
