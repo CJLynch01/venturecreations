@@ -264,6 +264,11 @@ app.get(["/returns", "/shipping"], (req, res) => {
   res.render("returns", { title: "Shipping & returns", page: "returns" });
 });
 
+app.get("/privacy", (req, res) => {
+  Object.assign(res.locals.seo, { description: "Venture Creations privacy policy: what we collect to make and ship your shirts, who it's shared with, and your choices. We never sell your information." });
+  res.render("privacy", { title: "Privacy policy", page: "privacy" });
+});
+
 // Search Bar
 app.get("/search", searchLimiter, async (req, res) => {
   const query = String(req.query.q || "").slice(0, 60);
@@ -320,7 +325,7 @@ app.get("/sitemap.xml", async (req, res) => {
   const day = d => new Date(d || Date.now()).toISOString().slice(0, 10);
   const urls = [
     { loc: "/", pri: "1.0" }, { loc: "/shop", pri: "0.9" }, { loc: "/custom", pri: "0.9" }, { loc: "/groups", pri: "0.7" },
-    { loc: "/blog", pri: "0.5" }, { loc: "/contact", pri: "0.4" }, { loc: "/returns", pri: "0.3" },
+    { loc: "/blog", pri: "0.5" }, { loc: "/contact", pri: "0.4" }, { loc: "/returns", pri: "0.3" }, { loc: "/privacy", pri: "0.2" },
     ...SHOP.MISSION_STYLES.slice(1).filter(s => products.some(p => s.match.test(p.name))).map(s => ({ loc: `/custom?style=${s.id}`, pri: "0.8" })),
     ...SHOP.COLLECTIONS.filter(c => products.some(p => p.collections.includes(c.id))).map(c => ({ loc: `/shop?c=${c.id}`, pri: "0.7" })),
     ...products.filter(p => !SHOP.missionStyleOf(p)).map(p => ({ loc: productPath(p), pri: "0.8", mod: day(p.updatedAt || p.createdAt) })),
