@@ -17,6 +17,8 @@
   <% if (S.noindex || (typeof testSite !== 'undefined' && testSite)) { %><meta name="robots" content="noindex"><% } %>
   <% if (typeof siteVerify !== 'undefined' && siteVerify.google) { %><meta name="google-site-verification" content="<%= siteVerify.google %>"><% } %>
   <% if (typeof siteVerify !== 'undefined' && siteVerify.bing) { %><meta name="msvalidate.01" content="<%= siteVerify.bing %>"><% } %>
+  <% if (typeof siteVerify !== 'undefined' && siteVerify.pinterest) { %><meta name="p:domain_verify" content="<%= siteVerify.pinterest %>"><% } %>
+  <% if (typeof siteVerify !== 'undefined' && siteVerify.facebook) { %><meta name="facebook-domain-verification" content="<%= siteVerify.facebook %>"><% } %>
   <meta property="og:site_name" content="Venture Creations">
   <meta property="og:type" content="<%= S.type === 'product' ? 'product' : 'website' %>">
   <meta property="og:title" content="<%= pageName %>">
