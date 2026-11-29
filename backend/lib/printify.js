@@ -283,8 +283,22 @@ export async function syncStyle({ product, blank, imageId, existing = [], prices
     const old = existing[i]?.id;
     let p;
     if (old) {
-      try { p = await call("PUT", `/shops/${shop.id}/products/${old}.json`, body); }
-      catch (e) { if (e.status !== 404) throw e; p = null; }      // Printify removed it (inactivity): make it again
+      // An update has to list every variant the Printify product has (it keeps the whole blueprint, the ones we
+      // don't sell switched off), in both "variants" and the print area, or Printify refuses it (error 8251)
+      const cur = await call("GET", `/shops/${shop.id}/products/${old}.json`).catch(e => { if (e.status === 404) return null; throw e; });
+      if (cur) {
+        const mine = new Set(g.map(v => v.id));
+        const allIds = (cur.variants || []).map(v => v.id);
+        g.forEach(v => { if (!allIds.includes(v.id)) allIds.push(v.id); });
+        const curPrice = new Map((cur.variants || []).map(v => [v.id, v.price]));
+        const update = { ...body,
+          variants: allIds.map(id => mine.has(id)
+            ? { id, price: priceOf(g.find(v => v.id === id).size), is_enabled: true }
+            : { id, price: curPrice.get(id) || 9999, is_enabled: false }),
+          print_areas: [{ ...body.print_areas[0], variant_ids: allIds }] };
+        p = await call("PUT", `/shops/${shop.id}/products/${old}.json`, update);
+      }
+      // cur missing = Printify removed it (inactivity): make it again below
     }
     if (!p) p = await call("POST", `/shops/${shop.id}/products.json`, body);
     out.products.push({ id: p.id, variantIds: g.map(v => v.id) });
