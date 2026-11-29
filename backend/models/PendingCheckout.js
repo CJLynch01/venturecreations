@@ -11,6 +11,7 @@ const pendingCheckoutSchema = new mongoose.Schema({
     color: String, size: String, quantity: Number, price: Number, version: String, versionName: String,
     printifyProductId: String, variantId: Number,       // printed lines only
   }],
+  social: String,                                      // social platform the buyer came from (Pinterest...), if any
   createdAt: { type: Date, default: Date.now, expires: 60 * 60 * 24 * 14 },   // gone after two weeks
 });
 

@@ -20,6 +20,7 @@ const orderSchema = new mongoose.Schema({
   shipping: Number,
   tax: Number,
   receiptSentAt: Date,
+  socialSource: String,     // social platform the buyer came from in the 30 days before buying (Pinterest, Instagram...)
   source: { type: String, default: "site" },   // "site" (Stripe checkout) or "manual" (New invoice page)
   paid: { type: Boolean, default: true },      // manual invoices can start unpaid
   paymentMethod: String,                       // Stripe, Cash, Venmo, Etsy...

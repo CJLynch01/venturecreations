@@ -8,6 +8,9 @@ import { PLATFORMS, PLATFORM } from "../config/social.js";
 import { captionsFor, statusFor, toPostList, savedCaption, inSeason } from "../lib/social.js";
 import { isSetUp, offerFor, loadContext, fromPrice } from "../lib/offers.js";
 import { withSlugs, siteUrl, productPath } from "../lib/seo.js";
+import { socialStats } from "../lib/analytics.js";
+import { videoUpload, saveVideo, uploadsEnabled, VIDEO_MAX_MB } from "../lib/uploads.js";
+import { Readable } from "stream";
 
 const router = express.Router();
 router.use(["/social", "/products/:id/social"], ensureAdmin);
@@ -58,12 +61,14 @@ router.get("/products/:id/social", async (req, res) => {
       autoText: auto[s.key].text, autoTitle: auto[s.key].title || "",
     }));
     const pictures = picturesOf(p);
+    const stats = await socialStats(90, new Map([[productPath(p), p.name]]), productPath(p)).catch(() => null);
     const picked = (p.social?.photos || []).filter(u => pictures.some(x => x.src === u)).slice(0, 5);
     res.render("admin/productSocial", {
       title: `Social · ${p.name}`, product: p, url, platforms, pictures,
       picked: picked.length ? picked : (p.images || []).slice(0, 5),
       fit: p.social?.fit || "fill", nameOnPin: p.social?.nameOnPin !== false,
-      season: inSeason(p), saved: req.query.saved || "",
+      season: inSeason(p), saved: req.query.saved || "", stats,
+      videos: p.social?.videos || [], uploadsEnabled: uploadsEnabled(), videoMax: VIDEO_MAX_MB,
     });
   } catch (e) { console.error("Social page:", e); res.status(500).send("Couldn't load the Social page."); }
 });
@@ -113,6 +118,30 @@ router.post("/products/:id/social/undo", async (req, res) => {
   res.redirect(`/admin/products/${req.params.id}/social#${key}`);
 });
 
+// Short videos: upload (the page shows progress), and remove
+router.post("/products/:id/social/video", (req, res) => {
+  videoUpload(req, res, async err => {
+    try {
+      if (err) return res.status(400).json({ error: err.code === "LIMIT_FILE_SIZE" ? `That video is over ${VIDEO_MAX_MB} MB. Trim it or export it smaller.` : "The upload didn't go through. Try again." });
+      if (!req.file) return res.status(400).json({ error: "Pick an MP4, MOV or WebM video." });
+      const p = await Product.findById(req.params.id);
+      if (!p) return res.status(404).json({ error: "Shirt not found" });
+      const url = await saveVideo(req.file, p.name);
+      p.social = p.social || {};
+      p.social.videos = [...(p.social.videos || []), { url, name: String(req.file.originalname || "video").slice(0, 120), size: req.file.size, at: new Date() }].slice(-10);
+      p.markModified("social"); await p.save();
+      res.json({ url });
+    } catch (e) {
+      console.error("Video upload:", e);
+      res.status(500).json({ error: uploadsEnabled() ? "The upload didn't go through. Try again." : "Uploading needs the AWS keys in Render." });
+    }
+  });
+});
+router.post("/products/:id/social/video/remove", async (req, res) => {
+  await Product.updateOne({ _id: req.params.id }, { $pull: { "social.videos": { url: String(req.body.url || "") } } });
+  res.redirect(`/admin/products/${req.params.id}/social#videos`);
+});
+
 // Pictures for the page's canvas come through here, so the browser can resize them (other sites block that)
 const PICTURE_HOSTS = /^https:\/\/(venturecreations-images\.s3[.\w-]*\.amazonaws\.com|images-api\.printify\.com|images\.printify\.com|pfy-prod-image-storage\.s3[.\w-]*\.amazonaws\.com)\//;
 router.get("/social/picture", async (req, res) => {
@@ -120,10 +149,11 @@ router.get("/social/picture", async (req, res) => {
   if (u.startsWith("/") && !u.startsWith("//")) return res.redirect(u);
   if (!PICTURE_HOSTS.test(u)) return res.status(400).send("Not one of the shop's pictures.");
   try {
-    const r = await fetch(u, { signal: AbortSignal.timeout(30000) });
+    const r = await fetch(u, { signal: AbortSignal.timeout(180000) });
     if (!r.ok) return res.status(502).send("Couldn't get the picture.");
     res.set("Content-Type", r.headers.get("content-type") || "image/jpeg").set("Cache-Control", "private, max-age=3600");
-    res.send(Buffer.from(await r.arrayBuffer()));
+    if (r.headers.get("content-length")) res.set("Content-Length", r.headers.get("content-length"));
+    Readable.fromWeb(r.body).pipe(res);   // videos too, without holding them in memory
   } catch (e) { res.status(502).send("Couldn't get the picture."); }
 });
 
@@ -133,10 +163,14 @@ router.get("/social", async (req, res) => {
     const enabled = await enabledPlatforms();
     const products = withSlugs(await Product.find({}, { name: 1, images: 1, social: 1, tags: 1, category: 1, seasonalCategory: 1, slug: 1 }).lean());
     const list = toPostList(products, enabled);
+    const days = [7, 30, 90, 365].includes(+req.query.days) ? +req.query.days : 30;
+    const stats = await socialStats(days, new Map(products.map(p => [productPath(p), p.name])));
+    const since = Date.now() - days * 864e5;
+    const postsIn = Object.fromEntries(PLATFORMS.map(pl => [pl.key, products.reduce((a, p) => a + (p.social?.log || []).filter(l => l.platform === pl.key && new Date(l.at) >= since).length, 0)]));
     const posted = products.flatMap(p => (p.social?.log || []).map(l => ({ product: p, ...l })))
       .sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 15);
     const feedUrl = siteUrl(req).replace(/^http:\/\/(?!localhost|10\.|192\.)/, "https://") + "/feeds/products.xml";
-    res.render("admin/social", { title: "To post", list, posted, platforms: PLATFORMS, enabled, feedUrl, saved: req.query.saved || "" });
+    res.render("admin/social", { title: "To post", list, posted, platforms: PLATFORMS, enabled, feedUrl, stats, postsIn, saved: req.query.saved || "" });
   } catch (e) { console.error("Social list:", e); res.status(500).send("Couldn't load the list."); }
 });
 router.post("/social/platforms", async (req, res) => {

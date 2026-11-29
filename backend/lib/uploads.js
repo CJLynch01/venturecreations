@@ -1,6 +1,8 @@
 // Photo uploads from the admin forms (shirts and blog covers).
 // Photos go to the shop's S3 bucket when AWS keys are set. The test site saves them to /new-images instead.
 import fs from "fs/promises";
+import { createReadStream } from "fs";
+import os from "os";
 import path from "path";
 import { fileURLToPath } from "url";
 import crypto from "crypto";
@@ -52,4 +54,31 @@ export async function savePhotos(files, folder) {
     }
   }
   return urls;
+}
+
+// Short videos for social posts (Social page). Saved to a temp file first, then streamed to S3, so big videos
+// don't sit in memory.
+const VIDEO_TYPES = { "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm", "video/x-m4v": "m4v" };
+export const VIDEO_MAX_MB = 200;
+export const videoUpload = multer({
+  storage: multer.diskStorage({ destination: os.tmpdir(), filename: (req, f, cb) => cb(null, `vc-video-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`) }),
+  limits: { fileSize: VIDEO_MAX_MB * 1024 * 1024, files: 1 },
+  fileFilter: (req, file, cb) => cb(null, Boolean(VIDEO_TYPES[file.mimetype])),
+}).single("video");
+
+export async function saveVideo(file, folder) {
+  const s3 = bucket();
+  if (!s3 && !process.env.TEST_SITE) throw new Error("Video uploads need the AWS keys in Render");
+  const name = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}.${VIDEO_TYPES[file.mimetype]}`;
+  try {
+    if (s3) {
+      const key = `uploads/${folderName(folder)}/videos/${name}`;
+      await s3.client.send(new PutObjectCommand({ Bucket: s3.name, Key: key, Body: createReadStream(file.path), ContentLength: file.size,
+        ContentType: file.mimetype, CacheControl: "public, max-age=31536000" }));
+      return `https://${s3.name}.s3.${s3.region}.amazonaws.com/${key}`;
+    }
+    await fs.mkdir(LOCAL_DIR, { recursive: true });
+    await fs.copyFile(file.path, path.join(LOCAL_DIR, name));
+    return `/new-images/uploads/${name}`;
+  } finally { fs.unlink(file.path).catch(() => {}); }
 }

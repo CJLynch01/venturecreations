@@ -15,7 +15,8 @@ export const dayOf = d => new Date(d).toLocaleDateString("en-CA", { timeZone: TZ
 const SOURCES = [
   [/google\./, "Google"], [/bing\.|duckduckgo|yahoo\.|ecosia|search\.brave/, "Other search"],
   [/pinterest\.|pin\.it/, "Pinterest"], [/facebook\.|fb\.|messenger/, "Facebook"], [/instagram\./, "Instagram"],
-  [/etsy\./, "Etsy"], [/tiktok\./, "TikTok"], [/mail\.|outlook|gmail/, "Email"],
+  [/etsy\./, "Etsy"], [/tiktok\./, "TikTok"], [/threads\.(net|com)|^threads\./, "Threads"], [/^x\.|(^|\.)x\.com|twitter\.|^t\.co/, "X"],
+  [/mail\.|outlook|gmail/, "Email"],
 ];
 // Where the visitor came from: ?utm_source=... if the link had one, else the page that linked here
 function source(req, referrer, utm) {
@@ -47,7 +48,7 @@ const save = (req, fields) => {
 export function trackVisits(req, res, next) {
   if (req.method !== "POST" || skipVisitor(req)) return next();
   const kind = /^\/cart\/(add|custom|group)$/.test(req.path) ? "cart" : req.path === "/checkout/create-checkout-session" ? "checkout" : null;
-  if (kind) res.on("finish", () => { if (res.statusCode === 200) save(req, { kind, path: req.path }); });
+  if (kind) res.on("finish", () => { if (res.statusCode === 200) save(req, { kind, path: req.path, ref: socialOf(req) }); });
   next();
 }
 
@@ -61,8 +62,15 @@ export function recordView(req, res) {
   const path = url.pathname.slice(0, 120);
   if (!path.startsWith("/") || SKIP.test(path)) return;
   const q = path === "/search" ? String(url.searchParams.get("q") || "").trim().toLowerCase().slice(0, 60) : "";
-  save(req, { kind: "page", path, ref: source(req, String(b.r || ""), url.searchParams.get("utm_source")), q: q || undefined });
+  const ref = source(req, String(b.r || ""), url.searchParams.get("utm_source"));
+  if (SOCIAL.includes(ref) && req.session) req.session.social = { ref, at: Date.now() };
+  save(req, { kind: "page", path, ref, q: q || undefined });
 }
+
+// The social platforms on the Social page, as they're named in visits
+export const SOCIAL = ["Pinterest", "Instagram", "Facebook", "TikTok", "Threads", "X"];
+// The platform this visitor came from in the last 30 days, if any (sales from it count for that platform)
+export const socialOf = req => { const s = req.session?.social; return s && Date.now() - s.at < 30 * 864e5 ? s.ref : ""; };
 
 const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
 
@@ -131,4 +139,32 @@ export async function analyticsData(days, productNames) {
     searches: searches.slice(0, 10).map(s => ({ label: s._id, n: s.n })),
     checkoutN,
   };
+}
+
+// Social report: for each platform, visitors it sent, shirts they looked at, carts, checkouts, orders and sales
+// (an order counts for the platform the buyer came from in the 30 days before), plus the shirts it sent people to.
+export async function socialStats(days, productNames = new Map(), pathFilter = null) {
+  const start = new Date(Date.now() - (days - 1) * 864e5), startDay = dayOf(start);
+  const base = { day: { $gte: startDay }, ref: { $in: SOCIAL } };
+  const pageMatch = { ...base, kind: "page", ...(pathFilter ? { path: pathFilter } : {}) };
+  const [pages, events, shirts, orders] = await Promise.all([
+    Visit.aggregate([{ $match: pageMatch }, { $group: { _id: "$ref", n: { $sum: 1 }, v: { $addToSet: "$visitor" } } }, { $project: { n: 1, v: { $size: "$v" } } }]),
+    pathFilter ? [] : Visit.aggregate([{ $match: { ...base, kind: { $in: ["cart", "checkout"] } } }, { $group: { _id: { r: "$ref", k: "$kind" }, n: { $sum: 1 } } }]),
+    Visit.aggregate([{ $match: { ...pageMatch, path: pathFilter || /^\/shop\/[^/]+$/ } }, { $group: { _id: { p: "$path", r: "$ref" }, v: { $addToSet: "$visitor" } } }, { $project: { v: { $size: "$v" } } }]),
+    pathFilter ? [] : Order.find({ createdAt: { $gte: new Date(startDay + "T00:00:00-07:00") }, socialSource: { $in: SOCIAL } }, { socialSource: 1, total: 1, items: 1 }).lean(),
+  ]);
+  const rows = SOCIAL.map(name => {
+    const pg = pages.find(p => p._id === name);
+    const ev = k => events.find(e => e._id.r === name && e._id.k === k)?.n || 0;
+    const os = orders.filter(o => o.socialSource === name);
+    return { name, visitors: pg?.v || 0, views: pg?.n || 0, carts: ev("cart"), checkouts: ev("checkout"),
+      orders: os.length, sales: os.reduce((a, o) => a + (o.total || 0), 0) };
+  });
+  const byShirt = new Map();
+  for (const s of shirts) {
+    const k = s._id.p, row = byShirt.get(k) || { path: k, name: productNames.get(k) || k.replace("/shop/", ""), visitors: 0, from: {} };
+    row.visitors += s.v; row.from[s._id.r] = (row.from[s._id.r] || 0) + s.v; byShirt.set(k, row);
+  }
+  return { days, rows, total: rows.reduce((a, r) => ({ visitors: a.visitors + r.visitors, orders: a.orders + r.orders, sales: a.sales + r.sales }), { visitors: 0, orders: 0, sales: 0 }),
+    shirts: [...byShirt.values()].sort((a, b) => b.visitors - a.visitors).slice(0, 10) };
 }

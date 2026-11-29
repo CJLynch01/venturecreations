@@ -3,6 +3,7 @@ import stripe from '../config/stripe.js';
 import { getCart } from '../lib/cart.js';
 import { missionStyleOf } from '../config/shop.js';
 import { recordCheckout } from '../lib/printifyOrders.js';
+import { socialOf } from '../lib/analytics.js';
 
 const router = express.Router();
 
@@ -58,7 +59,7 @@ router.post('/create-checkout-session', async (req, res) => {
     });
 
     // Remember exactly what's in this checkout (Printify product and variant for printed shirts)
-    await recordCheckout(session.id, cart).catch(err => console.error('Could not record checkout lines:', err.message));
+    await recordCheckout(session.id, cart, socialOf(req)).catch(err => console.error('Could not record checkout lines:', err.message));
     res.json({ url: session.url });
   } catch (err) {
     console.error('Error creating checkout session:', err);

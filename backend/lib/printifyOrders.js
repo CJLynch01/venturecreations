@@ -26,7 +26,7 @@ async function printifyLine(product, blankId, color, size, version = "") {
 }
 
 // At checkout: remember exactly what was bought (Stripe only keeps the line names)
-export async function recordCheckout(sessionId, cart) {
+export async function recordCheckout(sessionId, cart, social = "") {
   const lines = [];
   for (const l of cart.lines) {
     const line = { productId: l.product._id, name: l.product.name, styleName: l.styleName || "", how: l.how || "",
@@ -34,7 +34,7 @@ export async function recordCheckout(sessionId, cart) {
     if (l.how === "printed") Object.assign(line, await printifyLine(l.product, l.style, l.color, l.size, l.version || "") || {});
     lines.push(line);
   }
-  await PendingCheckout.create({ sessionId, lines });
+  await PendingCheckout.create({ sessionId, lines, social });
 }
 
 const splitName = n => { const parts = String(n || "").trim().split(/\s+/); return { first_name: parts[0] || "Customer", last_name: parts.slice(1).join(" ") || "-" }; };

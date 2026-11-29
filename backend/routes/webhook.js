@@ -1,6 +1,7 @@
 import express from "express";
 import stripe from "../config/stripe.js";
 import Order from "../models/Order.js";
+import PendingCheckout from "../models/PendingCheckout.js";
 import User from "../models/User.js";
 import { orderFromSession, nextOrderNumber } from "../lib/orders.js";
 import { sendReceipt } from "../lib/invoice.js";
@@ -36,6 +37,8 @@ router.post("/", express.raw({ type: "application/json" }), async (req, res) => 
       // Read everything from the session we just fetched (it uses the site's pinned Stripe version),
       // and link the order to whoever was signed in when checkout started
       const order = new Order({ ...orderFromSession(fullSession), number: await nextOrderNumber() });
+      const pending = await PendingCheckout.findOne({ sessionId: session.id }, { social: 1 }).lean().catch(() => null);
+      if (pending?.social) order.socialSource = pending.social;
       if (!order.shippingAddress?.line1) console.error(`Order ${session.id} has no shipping address; check it in Stripe`);
       await order.save();
       // Receipt to the customer (copy to the shop); a mail problem never loses the order

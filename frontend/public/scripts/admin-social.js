@@ -147,3 +147,50 @@
 
   showPicked(); renderAll();
 })();
+
+// ---- short videos: upload with progress; share or download the one picked ----
+(() => {
+  const data = JSON.parse(document.getElementById("soData").textContent);
+  const input = document.getElementById("soVideo"), prog = document.getElementById("soVidProg"), msg = document.getElementById("soVidMsg");
+  if (input) input.addEventListener("change", () => {
+    const f = input.files[0]; if (!f) return;
+    const body = new FormData(); body.append("video", f);
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `/admin/products/${data.productId}/social/video`);
+    prog.hidden = false; prog.value = 0; msg.textContent = "Uploading…";
+    xhr.upload.onprogress = e => { if (e.lengthComputable) { prog.value = Math.round(e.loaded / e.total * 100); msg.textContent = `Uploading… ${prog.value}%`; } };
+    xhr.onload = () => {
+      let r = {}; try { r = JSON.parse(xhr.responseText); } catch (e) {}
+      if (xhr.status === 200) { msg.textContent = "Uploaded."; location.hash = "videos"; location.reload(); }
+      else { prog.hidden = true; msg.textContent = r.error || "The upload didn't go through. Try again."; }
+    };
+    xhr.onerror = () => { prog.hidden = true; msg.textContent = "The upload didn't go through. Check the connection and try again."; };
+    xhr.send(body);
+    input.value = "";
+  });
+
+  const picked = () => (document.querySelector("input[name=videoPick]:checked") || {}).value;
+  async function videoFile() {
+    const url = picked(); if (!url) return null;
+    const r = await fetch("/admin/social/picture?u=" + encodeURIComponent(url));
+    if (!r.ok) throw new Error("Couldn't get the video.");
+    const blob = await r.blob(), ext = (url.match(/\.(\w+)$/) || [, "mp4"])[1];
+    return new File([blob], `${data.slug}-video.${ext}`, { type: blob.type || "video/mp4" });
+  }
+  document.addEventListener("click", async e => {
+    const share = e.target.closest("[data-share-video]"), dl = e.target.closest("[data-download-video]");
+    if (!share && !dl) return;
+    const sec = e.target.closest(".so-plat"), say = t => { sec.querySelector("[data-msg]").textContent = t; };
+    say("Getting the video…");
+    try {
+      const f = await videoFile(); if (!f) return say("Upload a video first.");
+      if (dl) { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; document.body.append(a); a.click(); a.remove(); return say("Video downloaded."); }
+      const text = sec.querySelector(".so-text").value;
+      if (navigator.canShare && navigator.canShare({ files: [f] })) {
+        try { await navigator.clipboard.writeText(text); } catch (err) {}
+        try { await navigator.share({ files: [f], text }); say("Caption copied too. Paste it in if the app didn't fill it."); }
+        catch (err) { say(err.name === "AbortError" ? "" : "Sharing didn't work here. Use Download the video."); }
+      } else say("Sharing to apps works on a phone or tablet. On a computer, use Download the video.");
+    } catch (err) { say(err.message); }
+  });
+})();

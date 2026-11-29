@@ -31,6 +31,12 @@
   .so-count.over{color:#b3261e;font-weight:700}
   .so-done{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:12px}
   .so-done input[type=url]{flex:1;min-width:180px;padding:9px 10px;border:1px solid var(--line);font:inherit;font-size:14px}
+  .so-vids{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+  .so-vid{margin:0;border:1px solid var(--line);background:var(--card);display:grid}
+  .so-vid video{width:100%;aspect-ratio:9/16;object-fit:cover;background:#000}
+  .so-vid figcaption{display:grid;gap:4px;padding:8px;font-size:13px}
+  .so-vid .btn{padding:6px 10px;font-size:13px;justify-self:start}
+  #soVidProg{width:180px}
   .so-bar{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:12px 0;display:flex;gap:10px;align-items:center;z-index:5}
 </style>
 <section class="page gut ad"><div class="in so">
@@ -47,6 +53,10 @@
   <% if (saved === '1') { %><p class="pf-ok" role="status">Saved.</p><% } %>
   <% if (saved === 'posted') { %><p class="pf-ok" role="status">Marked as posted. It'll come back up when it's time to post it again.</p><% } %>
   <% if (season.seasonal) { %><p class="muted" style="margin:0"><%= season.now ? `It's ${season.name} season, so this shirt is on the to-post list.` : `A ${season.name} shirt: it comes up on the to-post list again a few weeks before ${season.name}.` %></p><% } %>
+
+  <% if (stats) { const got = stats.rows.filter(r => r.visitors); %>
+    <p class="muted" style="margin:0;font-size:14px"><b>Last 90 days:</b> <%= got.length ? got.map(r => `${r.visitors} visitor${r.visitors === 1 ? '' : 's'} from ${r.name}`).join(' · ') : 'no visitors from social to this shirt yet' %>. <a href="/admin/social#results">All results</a></p>
+  <% } %>
 
   <form method="POST" action="/admin/products/<%= product._id %>/social" id="soForm" class="so">
     <section class="ad-card">
@@ -67,6 +77,26 @@
       </div>
     </section>
 
+    <section class="ad-card" id="videos" style="scroll-margin-top:90px">
+      <div class="ad-card-head"><h2>2. Short video <span class="muted" style="font-weight:400;font-size:15px">(optional)</span></h2><span class="muted">For Reels, TikTok and video pins. MP4 or MOV, up to <%= videoMax %> MB.</span></div>
+      <% if (videos.length) { %>
+        <div class="so-vids">
+          <% videos.forEach((v, i) => { %>
+            <figure class="so-vid">
+              <video src="<%= v.url %>" controls playsinline preload="metadata"></video>
+              <figcaption><label><input type="radio" name="videoPick" value="<%= v.url %>" <%= i === videos.length - 1 ? 'checked' : '' %>> Post this one</label>
+                <span class="muted"><%= v.name %> · <%= (v.size / 1048576).toFixed(1) %> MB</span>
+                <button class="btn ghost" type="submit" form="vremove-<%= i %>">Remove</button></figcaption>
+            </figure>
+          <% }) %>
+        </div>
+      <% } %>
+      <% if (uploadsEnabled) { %>
+        <div class="so-row"><label class="btn ghost">Upload a video<input type="file" id="soVideo" accept="video/mp4,video/quicktime,video/webm,video/x-m4v" hidden></label>
+          <progress id="soVidProg" max="100" value="0" hidden></progress><span class="so-count" id="soVidMsg" aria-live="polite"></span></div>
+      <% } else { %><p class="muted" style="margin:0">Uploading needs the AWS keys in Render.</p><% } %>
+    </section>
+
     <% platforms.forEach(pl => { %>
     <section class="ad-card so-plat" id="<%= pl.key %>" data-platform="<%= pl.key %>" data-w="<%= pl.w %>" data-h="<%= pl.h %>" data-max="<%= pl.max %>">
       <div class="so-plat-head">
@@ -78,6 +108,7 @@
       <div class="so-row">
         <button type="button" class="btn" data-share>Share to the app</button>
         <button type="button" class="btn ghost" data-download>Download pictures</button>
+        <% if (videos.length) { %><button type="button" class="btn ghost" data-share-video>Share the video</button><button type="button" class="btn ghost" data-download-video>Download the video</button><% } %>
         <span class="so-count" data-msg aria-live="polite"></span>
       </div>
       <% if (pl.key === 'pinterest') { %>
@@ -108,11 +139,12 @@
     <div class="so-bar"><button class="btn" type="submit">Save</button><span class="muted" style="font-size:14px">Saves the pictures you picked and any caption changes.</span></div>
   </form>
 
+  <% videos.forEach((v, i) => { %><form id="vremove-<%= i %>" method="POST" action="/admin/products/<%= product._id %>/social/video/remove" hidden><input type="hidden" name="url" value="<%= v.url %>"></form><% }) %>
   <% platforms.forEach(pl => { %>
     <form id="posted-<%= pl.key %>" method="POST" action="/admin/products/<%= product._id %>/social/posted" hidden><input type="hidden" name="platform" value="<%= pl.key %>"></form>
     <form id="undo-<%= pl.key %>" method="POST" action="/admin/products/<%= product._id %>/social/undo" hidden><input type="hidden" name="platform" value="<%= pl.key %>"></form>
   <% }) %>
 </div></section>
-<script type="application/json" id="soData"><%- JSON.stringify({ name: product.name, slug: product.slug || String(product._id), auto: Object.fromEntries(platforms.map(p => [p.key, { text: p.autoText, title: p.autoTitle }])) }).replace(/</g, '\\u003c') %></script>
+<script type="application/json" id="soData"><%- JSON.stringify({ name: product.name, slug: product.slug || String(product._id), productId: String(product._id), auto: Object.fromEntries(platforms.map(p => [p.key, { text: p.autoText, title: p.autoTitle }])) }).replace(/</g, '\\u003c') %></script>
 <script src="/scripts/admin-social.js" defer></script>
 <%- include('../partials/v2/foot') %>

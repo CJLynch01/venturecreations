@@ -62,6 +62,7 @@ const productSchema = new mongoose.Schema({
     fit: { type: String, default: "fill" },                   // "fill" crops to the platform's shape, "whole" shows the whole photo
     nameOnPin: { type: Boolean, default: true },              // the shirt's name across the bottom of the first Pinterest picture
     log: [{ platform: String, at: { type: Date, default: Date.now }, link: String, _id: false }],
+    videos: [{ url: String, name: String, size: Number, at: { type: Date, default: Date.now }, _id: false }],   // short videos to post (Reels, TikTok, video pins)
   },
 
   // ---- Vinyl (made by Elisha); off unless she turns it on ----
