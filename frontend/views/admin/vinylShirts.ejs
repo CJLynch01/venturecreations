@@ -1,0 +1,35 @@
+<%- include('../partials/v2/head') %>
+<style>
+  .vs-table{border-collapse:collapse;font-size:14px}
+  .vs-table th,.vs-table td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:center}
+  .vs-table th:first-child,.vs-table td:first-child{text-align:left;white-space:nowrap}
+  .vs-table input[type=checkbox]{width:22px;height:22px;cursor:pointer;accent-color:var(--green)}
+  .vs-sw{display:inline-block;width:18px;height:18px;border-radius:50%;border:1px solid #0003;vertical-align:-4px;margin-right:8px}
+  .vs-add{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .vs-add input[type=text]{padding:10px 12px;border:1px solid var(--line);font:inherit}
+  .vs-add input[type=color]{width:44px;height:40px;border:1px solid var(--line);padding:2px;background:var(--card)}
+  .vs-rm{font-size:12px;color:var(--muted);display:inline-flex;gap:4px;align-items:center;margin-left:10px;cursor:pointer}
+</style>
+<section class="page gut"><div class="narrow" style="display:grid;gap:18px">
+  <div><a href="/admin" style="font-size:14px">← Admin</a><h1 style="font-size:clamp(30px,4vw,44px)">Vinyl shirts</h1>
+    <p class="muted">The blank shirts you have for vinyl. Checked means customers can order it. Uncheck a size when you run out or don't want to offer it, and it comes off every vinyl design right away.</p></div>
+  <% if (saved) { %><p class="pf-ok" role="status">Saved.</p><% } %>
+  <form method="POST" action="/admin/vinyl-shirts" class="card" style="display:grid;gap:16px">
+    <div class="tablewrap"><table class="vs-table">
+      <thead><tr><th>Shirt color</th><% v.sizes.forEach(s => { %><th><%= s %></th><% }) %><th></th></tr></thead>
+      <tbody>
+      <% v.colors.forEach(c => { %>
+        <tr><td><span class="vs-sw" style="background:<%= c.hex %>"></span><%= c.name %>
+            <input type="hidden" name="colorName" value="<%= c.name %>"><input type="hidden" name="colorHex" value="<%= c.hex %>"></td>
+          <% v.sizes.forEach(s => { const key = c.name + '|' + s; %>
+            <td><input type="checkbox" name="on" value="<%= key %>" <%= v.off.includes(key) ? '' : 'checked' %> aria-label="<%= c.name %> <%= s %>"></td>
+          <% }) %>
+          <td><label class="vs-rm"><input type="checkbox" name="remove" value="<%= c.name %>"> remove</label></td></tr>
+      <% }) %>
+      </tbody></table></div>
+    <div class="vs-add"><span class="muted">Add a shirt color:</span><input type="text" name="newColor" placeholder="e.g. Heather Peach" aria-label="New shirt color name"><input type="color" name="newHex" value="#c9cacd" aria-label="Swatch color"></div>
+    <div><button class="btn" type="submit">Save</button></div>
+  </form>
+  <p class="muted" style="margin:0;font-size:14px">Which designs come in vinyl, and in which of these colors, is set on each shirt's <b>Styles &amp; printing</b> page.</p>
+</div></section>
+<%- include('../partials/v2/foot') %>

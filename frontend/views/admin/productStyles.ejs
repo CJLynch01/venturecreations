@@ -1,0 +1,172 @@
+<%- include('../partials/v2/head') %>
+<%
+  const money = c => c == null ? '' : '$' + (c / 100).toFixed(2);
+  const pl = product.placement || { x: 0.5, y: 0.4, scale: 0.8 };
+  const chosen = new Set((product.styles || []).map(s => String(s.blank)));
+  const firstArea = areas[[...chosen][0]] || areas[blanks[0] && blanks[0]._id] || { width: 3600, height: 4800 };
+  const fromPrice = b => { const v = Object.entries(b.prices || {}).filter(([s]) => (b.sizes || []).includes(s)).map(([, c]) => c); return v.length ? Math.min(...v) : null; };
+  const vy = product.vinyl || {};
+  const mockupList = st => Object.entries((st && st.mockups) || {}).slice(0, 8);
+%>
+<style>
+  .ps-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+  .ps-drop{border:2px dashed var(--line);background:var(--card);display:grid;place-items:center;text-align:center;padding:22px;cursor:pointer;min-height:150px;gap:8px}
+  .ps-drop.over{border-color:var(--ink);background:var(--paper)}
+  .ps-drop img{max-height:180px;max-width:100%;background:repeating-conic-gradient(#e6e7ec 0 25%,#fff 0 50%) 0 0/16px 16px}
+  .ps-area{position:relative;width:100%;max-width:360px;margin:0 auto;border:1.5px dashed var(--muted);background:repeating-conic-gradient(#eceef3 0 25%,#f8f9fb 0 50%) 0 0/18px 18px;touch-action:none;user-select:none}
+  .ps-area span.lbl{position:absolute;left:6px;top:4px;font-size:11px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+  .ps-area img{position:absolute;cursor:grab;outline:1px solid var(--brand)}
+  .ps-area img:active{cursor:grabbing}
+  .ps-presets{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+  .ps-presets button{padding:7px 10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font:inherit;font-size:13px}
+  .ps-blanks{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+  .ps-blank{display:grid;grid-template-columns:64px 1fr;gap:10px;align-items:center;border:1px solid var(--line);background:var(--card);padding:10px;cursor:pointer}
+  .ps-blank:has(input:checked){border:2px solid var(--ink);padding:9px}
+  .ps-blank img{width:64px;height:64px;object-fit:cover;background:#eef0f4}
+  .ps-blank input{position:absolute;opacity:0;pointer-events:none}
+  .ps-blank small{display:block;color:var(--muted);font-size:12px}
+  .ps-ok{color:var(--green);font-weight:700;font-size:12px}
+  .ps-err{color:#b3261e;font-weight:700;font-size:12px}
+  .ps-mocks{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+  .ps-mocks figure{margin:0;flex:none;width:110px;font-size:11px;color:var(--muted);text-align:center}
+  .ps-mocks img{width:110px;height:110px;object-fit:cover;background:#eef0f4;border:1px solid var(--line)}
+  .ps-switch{display:flex;gap:12px;align-items:center;font-weight:700;cursor:pointer}
+  .ps-switch input{width:22px;height:22px;accent-color:var(--green)}
+  .ps-vc{display:flex;flex-wrap:wrap;gap:8px}
+  .ps-vc label{display:flex;gap:8px;align-items:center;border:1px solid var(--line);padding:8px 10px;cursor:pointer;background:var(--card);font-size:14px}
+  .ps-vc label:has(input:checked){border:2px solid var(--ink);padding:7px 9px;font-weight:700}
+  .ps-vc i{width:18px;height:18px;border-radius:50%;border:1px solid #0003}
+  .ps-vc input{position:absolute;opacity:0;pointer-events:none}
+  .ps-field{display:grid;gap:4px;font-size:14px;max-width:320px}
+  .ps-field input{padding:10px 12px;border:1px solid var(--line);font:inherit}
+  .ps-bar{position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:12px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center;z-index:5}
+  @media (max-width:800px){.ps-grid{grid-template-columns:1fr}}
+</style>
+<section class="page gut"><div style="max-width:1000px;margin:0 auto;display:grid;gap:18px">
+  <div><a href="/admin/products/edit/<%= product._id %>" style="font-size:14px">← <%= product.name %></a>
+    <h1 style="font-size:clamp(28px,3.8vw,40px);margin:6px 0 0">Styles &amp; printing</h1>
+    <p class="muted" style="margin:4px 0 0">Which shirts <b><%= product.name %></b> comes in. Printed styles are made and shipped by Printify; Vinyl is made by you.</p></div>
+
+  <% if (saved === '1') { %><p class="pf-ok" role="status">Saved.</p><% } %>
+  <% if (saved === 'sent') { %><p class="pf-ok" role="status">Sent to Printify. Their mockups are under each style below.</p><% } %>
+  <% if (saved === 'partial') { %><p class="card" style="border-left:3px solid #b3261e;margin:0">Some styles didn't go through. The reason is shown on each one.</p><% } %>
+  <% if (problem) { %><p class="card" style="border-left:3px solid #b3261e;margin:0"><%= problem %></p><% } %>
+
+  <form id="ps-form" method="POST" action="/admin/products/<%= product._id %>/styles" style="display:grid;gap:18px">
+    <input type="hidden" name="x" id="ps-x" value="<%= pl.x %>"><input type="hidden" name="y" id="ps-y" value="<%= pl.y %>"><input type="hidden" name="scale" id="ps-scale" value="<%= pl.scale %>">
+
+    <div class="card" style="display:grid;gap:14px">
+      <h2 style="margin:0">Print file</h2>
+      <div class="ps-grid">
+        <div style="display:grid;gap:8px">
+          <label class="ps-drop" id="ps-drop" tabindex="0">
+            <% if (product.printFile) { %><img id="ps-file" src="<%= product.printFile %>" alt="Current print file"><% } else { %><img id="ps-file" alt="" hidden><% } %>
+            <span id="ps-drop-text"><b><%= product.printFile ? 'Drop a new file here to replace it' : 'Drop the design file here' %></b><br><span class="muted" style="font-size:13px">or tap to choose. PNG with a see-through background works best, about 4500 × 5400 pixels.</span></span>
+            <input type="file" id="ps-input" accept="image/png,image/jpeg" hidden>
+          </label>
+          <span id="ps-up" class="muted" role="status" style="font-size:13px"></span>
+        </div>
+        <div style="display:grid;gap:10px">
+          <div class="ps-area" id="ps-area" style="aspect-ratio:<%= firstArea.width %>/<%= firstArea.height %>"><span class="lbl">Front print area</span>
+            <img id="ps-design" alt="" src="<%= product.printFile || '' %>" <%= product.printFile ? '' : 'hidden' %> draggable="false"></div>
+          <label style="display:grid;gap:4px;font-size:14px;max-width:360px;margin:0 auto;width:100%">Size <input type="range" id="ps-size" min="10" max="100" value="<%= Math.round(pl.scale * 100) %>"></label>
+          <div class="ps-presets"><button type="button" data-p="center">Center chest</button><button type="button" data-p="high">Higher</button><button type="button" data-p="full">Full front</button><button type="button" data-p="pocket">Left chest</button></div>
+          <p class="muted" style="margin:0;font-size:12px;text-align:center">Drag the design to move it. The same spot is used on every style; kids sizes shrink it to fit.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="display:grid;gap:12px">
+      <h2 style="margin:0">Printed styles</h2>
+      <% if (!blanks.length) { %><p class="muted" style="margin:0">No blanks yet. <a href="/admin/blanks/add">Add one</a> first.</p><% } %>
+      <div class="ps-blanks">
+        <% blanks.forEach(b => { const st = styleOf(b._id); %>
+          <label class="ps-blank"><input type="checkbox" name="blanks" value="<%= b._id %>" <%= chosen.has(String(b._id)) ? 'checked' : '' %>>
+            <% if (b.image) { %><img src="<%= b.image %>" alt=""><% } else { %><span></span><% } %>
+            <span><b><%= b.name %></b><small><%= typeLabel(b.type) %> · <%= (b.colors || []).length %> colors<%= fromPrice(b) != null ? ' · from ' + money(fromPrice(b)) : '' %></small>
+              <% if (st && st.error) { %><span class="ps-err"><%= st.error %></span><% } else if (st && st.syncedAt) { %><span class="ps-ok">In Printify · <%= new Date(st.syncedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Denver' }) %></span><% } else if (st) { %><small>Not sent yet</small><% } %></span>
+          </label>
+        <% }) %>
+      </div>
+      <% (product.styles || []).forEach(st => { const b = blanks.find(x => String(x._id) === String(st.blank)); const m = mockupList(st); if (!b || !m.length) return; %>
+        <div><b style="font-size:14px"><%= b.name %>: Printify's mockups</b>
+          <div class="ps-mocks"><% m.forEach(([color, src]) => { %><figure><img src="<%= src %>" alt="<%= color %>" loading="lazy"><figcaption><%= color %></figcaption></figure><% }) %></div></div>
+      <% }) %>
+    </div>
+
+    <div class="card" style="display:grid;gap:12px">
+      <h2 style="margin:0">Vinyl</h2>
+      <label class="ps-switch"><input type="checkbox" name="vinylOn" value="1" id="ps-vinyl" <%= vy.on ? 'checked' : '' %>> Offer this design in vinyl</label>
+      <div id="ps-vinyl-opts" style="display:grid;gap:12px" <%= vy.on ? '' : 'hidden' %>>
+        <label class="ps-field">Vinyl color (you choose; customers don't)
+          <input name="vinylColor" value="<%= vy.color || '' %>" list="ps-vinyl-list" placeholder="e.g. White, Gold glitter" maxlength="40"></label>
+        <datalist id="ps-vinyl-list"><option value="White"><option value="Black"><option value="Gold"><option value="Silver"><option value="Rose gold"><option value="Gold glitter"><option value="Holographic"></datalist>
+        <div style="display:grid;gap:6px"><span style="font-size:14px">Shirt colors for this design <span class="muted">(from your <a href="/admin/vinyl-shirts">Vinyl shirts</a> list)</span></span>
+          <div class="ps-vc"><% vinyl.colors.forEach(c => { %><label><input type="checkbox" name="vinylColors" value="<%= c.name %>" <%= (vy.colors || []).includes(c.name) ? 'checked' : '' %>><i style="background:<%= c.hex %>"></i><%= c.name %></label><% }) %></div></div>
+        <p class="muted" style="margin:0;font-size:13px">Sizes come from your Vinyl shirts checkboxes. Vinyl uses this shirt's own price (<%= product.price != null ? '$' + Number(product.price).toFixed(2) : 'not set' %>), set on its <a href="/admin/products/edit/<%= product._id %>">edit page</a>.</p>
+      </div>
+    </div>
+
+    <div class="ps-bar">
+      <button class="btn" type="submit">Save</button>
+      <button class="btn ghost" type="submit" name="send" value="1" id="ps-send">Save and send to Printify</button>
+      <span class="muted" style="font-size:13px">Sending makes or updates the shirt in Printify. It isn't for sale on the site until the shop page is connected.</span>
+    </div>
+  </form>
+</div></section>
+<script>
+(() => {
+  const area = document.getElementById('ps-area'), img = document.getElementById('ps-design');
+  const X = document.getElementById('ps-x'), Y = document.getElementById('ps-y'), S = document.getElementById('ps-scale'), size = document.getElementById('ps-size');
+  let pl = { x: +X.value, y: +Y.value, scale: +S.value };
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  function draw() {
+    const W = area.clientWidth, H = area.clientHeight;
+    if (!img.naturalWidth || !W) return;
+    const w = pl.scale * W, h = w * img.naturalHeight / img.naturalWidth;
+    img.style.width = w + 'px'; img.style.height = h + 'px';
+    img.style.left = (pl.x * W - w / 2) + 'px'; img.style.top = (pl.y * H - h / 2) + 'px';
+    X.value = pl.x.toFixed(4); Y.value = pl.y.toFixed(4); S.value = pl.scale.toFixed(4); size.value = Math.round(pl.scale * 100);
+  }
+  img.addEventListener('load', draw); window.addEventListener('resize', draw); if (img.complete) draw();
+  size.addEventListener('input', () => { pl.scale = size.value / 100; draw(); dirty = true; });
+  let drag = null;
+  img.addEventListener('pointerdown', e => { drag = { sx: e.clientX, sy: e.clientY, x: pl.x, y: pl.y }; img.setPointerCapture(e.pointerId); e.preventDefault(); });
+  img.addEventListener('pointermove', e => { if (!drag) return; pl.x = clamp(drag.x + (e.clientX - drag.sx) / area.clientWidth, 0, 1); pl.y = clamp(drag.y + (e.clientY - drag.sy) / area.clientHeight, 0, 1); draw(); dirty = true; });
+  img.addEventListener('pointerup', () => drag = null);
+  const presets = { center: { x: .5, y: .32, scale: .75 }, high: { x: .5, y: .22, scale: .7 }, full: { x: .5, y: .45, scale: 1 }, pocket: { x: .7, y: .16, scale: .25 } };
+  document.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => { pl = { ...presets[b.dataset.p] }; draw(); dirty = true; }));
+
+  // print file: drag and drop or tap
+  const drop = document.getElementById('ps-drop'), input = document.getElementById('ps-input'), up = document.getElementById('ps-up'), fileImg = document.getElementById('ps-file');
+  async function send(file) {
+    if (!file) return;
+    if (!/image\/(png|jpeg)/.test(file.type)) { up.textContent = 'Use a PNG or JPG.'; return; }
+    up.textContent = `Uploading ${file.name}…`;
+    const fd = new FormData(); fd.append('file', file);
+    try {
+      const r = await fetch(location.pathname.replace(/\/styles$/, '/print-file'), { method: 'POST', body: fd });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'Upload failed.');
+      fileImg.src = j.url; fileImg.hidden = false; img.src = j.url; img.hidden = false;
+      up.textContent = 'Saved. Place it, then Save and send to Printify.';
+    } catch (e) { up.textContent = e.message; }
+  }
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); send(e.dataTransfer.files[0]); });
+  drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+  input.addEventListener('change', () => send(input.files[0]));
+
+  // vinyl switch shows its options
+  const v = document.getElementById('ps-vinyl'), vo = document.getElementById('ps-vinyl-opts');
+  v.addEventListener('change', () => { vo.hidden = !v.checked; });
+
+  const f = document.getElementById('ps-form');
+  let dirty = false;
+  f.addEventListener('change', () => dirty = true);
+  f.addEventListener('submit', e => { dirty = false; if (e.submitter && e.submitter.id === 'ps-send') { e.submitter.disabled = true; e.submitter.textContent = 'Sending to Printify…'; const h = document.createElement('input'); h.type = 'hidden'; h.name = 'send'; h.value = '1'; f.appendChild(h); } });
+  window.addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
+})();
+</script>
+<%- include('../partials/v2/foot') %>

@@ -223,3 +223,79 @@ export function costBySize(costs, colors) {
   costs.filter(c => !colors?.length || colors.includes(c.color)).forEach(c => { out[c.size] = Math.max(out[c.size] || 0, c.cost); });
   return out;
 }
+
+// ---- Real products (one design on one blank) ----
+
+// Size of the front print area for a blank at a print shop, so the admin placement box has the right shape
+export async function printArea(bpId, ppId) {
+  const v = (await variantsOf(bpId, ppId)).find(x => (x.placeholders || []).some(p => p.position === "front"));
+  const p = v?.placeholders.find(x => x.position === "front");
+  return p ? { width: p.width, height: p.height } : { width: 3600, height: 4800 };
+}
+
+// Hand the design file to Printify (by its public link); returns { id, src }
+export async function uploadDesign(url, name) {
+  const up = await call("POST", "/uploads/images.json", { file_name: `${String(name || "design").replace(/[^\w.-]+/g, "-").slice(0, 60)}.png`, url });
+  return { id: up.id, src: up.preview_url || url };
+}
+
+// Make or update this design's Printify product(s) on one blank. Colors x sizes over 100 are split into several
+// products (Printify's limit); customers never see that. Returns { products, mockups } to save on the style.
+export async function syncStyle({ product, blank, imageId, existing = [] }) {
+  const shop = await websiteShop();
+  if (!shop) throw new Error("Pick the website store on the Printify page first.");
+  const wanted = blank.variants.filter(v => blank.colors.includes(v.color) && blank.sizes.includes(v.size));
+  const priceOf = size => (blank.prices instanceof Map ? blank.prices.get(size) : blank.prices?.[size]);
+  const sellable = wanted.filter(v => priceOf(v.size));
+  if (!sellable.length) throw new Error(`${blank.name} has no colors with prices yet.`);
+  const groups = pickGroups(sellable);
+  const pl = product.placement || {};
+  const out = { products: [], mockups: {} };
+  for (let i = 0; i < groups.length; i++) {
+    const g = groups[i];
+    const body = {
+      title: `${product.name} - ${blank.name}${groups.length > 1 ? ` (${i + 1})` : ""}`,
+      description: product.description || product.name,
+      blueprint_id: blank.blueprintId, print_provider_id: blank.providerId,
+      variants: g.map(v => ({ id: v.id, price: priceOf(v.size), is_enabled: true })),
+      print_areas: [{ variant_ids: g.map(v => v.id), placeholders: [{ position: "front", images: [{ id: imageId, x: pl.x ?? 0.5, y: pl.y ?? 0.4, scale: pl.scale ?? 0.8, angle: 0 }] }] }],
+    };
+    const old = existing[i]?.id;
+    let p;
+    if (old) {
+      try { p = await call("PUT", `/shops/${shop.id}/products/${old}.json`, body); }
+      catch (e) { if (e.status !== 404) throw e; p = null; }      // Printify removed it (inactivity): make it again
+    }
+    if (!p) p = await call("POST", `/shops/${shop.id}/products.json`, body);
+    out.products.push({ id: p.id, variantIds: g.map(v => v.id) });
+    if (!(p.images || []).length) p = await call("GET", `/shops/${shop.id}/products/${p.id}.json`).catch(() => p);   // mockups
+    const colorOf = new Map(g.map(v => [v.id, v.color]));
+    (p.images || []).forEach(img => {
+      const c = (img.variant_ids || []).map(id => colorOf.get(id)).find(Boolean);
+      if (c && (!out.mockups[c] || img.is_default)) out.mockups[c] = img.src;
+    });
+  }
+  // leftover products from when the blank had more colors
+  for (const extra of existing.slice(groups.length)) {
+    await call("DELETE", `/shops/${shop.id}/products/${extra.id}.json`).catch(() => {});
+  }
+  return out;
+}
+
+// Whole colors per product, up to 100 variants each
+function pickGroups(variants) {
+  const byColor = new Map();
+  variants.forEach(v => { if (!byColor.has(v.color)) byColor.set(v.color, []); byColor.get(v.color).push(v); });
+  const groups = [[]];
+  for (const vs of byColor.values()) {
+    if (groups.at(-1).length + vs.length > 100) groups.push([]);
+    groups.at(-1).push(...vs);
+  }
+  return groups.filter(g => g.length);
+}
+
+export async function deleteProducts(list = []) {
+  const shop = await websiteShop();
+  if (!shop) return;
+  for (const p of list) await call("DELETE", `/shops/${shop.id}/products/${p.id}.json`).catch(() => {});
+}

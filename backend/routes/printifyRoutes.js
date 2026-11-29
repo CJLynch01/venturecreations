@@ -3,13 +3,19 @@
 import express from "express";
 import { ensureAdmin } from "../middleware/auth.js";
 import Blank from "../models/Blank.js";
+import Product from "../models/product.js";
+import Setting from "../models/Setting.js";
+import multer from "multer";
+import { savePhotos } from "../lib/uploads.js";
+import { colorHex } from "../config/shop.js";
 import {
   printifyEnabled, clearPrintifyCache, shops, channelName, websiteShop, setWebsiteShop,
   TYPES, typeLabel, searchCatalog, blueprint, compareShops, shopOptions, checkCosts, costBySize, sortSizes,
+  printArea, uploadDesign, syncStyle, deleteProducts,
 } from "../lib/printify.js";
 
 const router = express.Router();
-router.use(["/printify", "/blanks"], ensureAdmin);
+router.use(["/printify", "/blanks", "/vinyl-shirts", "/products/:id/styles", "/products/:id/print-file"], ensureAdmin);
 
 const asList = v => (Array.isArray(v) ? v : v == null ? [] : [v]).map(String);
 const errText = e => e?.message || String(e);
@@ -161,6 +167,112 @@ router.post("/blanks/:id/costs", async (req, res) => {
 router.post("/blanks/:id/delete", async (req, res) => {
   await Blank.findByIdAndDelete(req.params.id).catch(() => null);
   res.redirect("/admin/blanks?deleted=1");
+});
+
+// ---- Vinyl shirts: the blank shirts Elisha has on hand for vinyl (checkboxes, no counts) ----
+const VINYL_DEFAULT = {
+  colors: ["White", "Black", "Navy Blue Heather", "Heather Mauve", "Dark Heather Gray", "Atlantic Green"].map(name => ({ name, hex: colorHex(name) })),
+  sizes: ["S", "M", "L", "XL", "2XL", "3XL"],
+  off: [],
+};
+export async function vinylShirts() {
+  const v = (await Setting.findOne({ key: "vinyl.shirts" }).lean())?.value;
+  return v && Array.isArray(v.colors) ? { ...VINYL_DEFAULT, ...v } : VINYL_DEFAULT;
+}
+// Is this color + size checked (on hand and offered)?
+export const vinylHas = (v, color, size) => v.colors.some(c => c.name === color) && v.sizes.includes(size) && !v.off.includes(`${color}|${size}`);
+
+router.get("/vinyl-shirts", async (req, res) => {
+  res.render("admin/vinylShirts", { title: "Vinyl shirts", v: await vinylShirts(), saved: req.query.saved === "1" });
+});
+
+router.post("/vinyl-shirts", async (req, res) => {
+  const b = req.body, cur = await vinylShirts();
+  let colors = asList(b.colorName).map((name, i) => ({ name: name.trim().slice(0, 40), hex: /^#[0-9a-f]{6}$/i.test(asList(b.colorHex)[i] || "") ? asList(b.colorHex)[i] : colorHex(name) }))
+    .filter(c => c.name);
+  const add = String(b.newColor || "").trim().slice(0, 40);
+  if (add && !colors.some(c => c.name.toLowerCase() === add.toLowerCase())) colors.push({ name: add, hex: /^#[0-9a-f]{6}$/i.test(b.newHex || "") ? b.newHex : colorHex(add) });
+  const remove = asList(b.remove);
+  colors = colors.filter(c => !remove.includes(c.name));
+  const sizes = cur.sizes;
+  const on = new Set(asList(b.on));
+  const off = colors.flatMap(c => sizes.filter(sz => !on.has(`${c.name}|${sz}`)).map(sz => `${c.name}|${sz}`));
+  await Setting.findOneAndUpdate({ key: "vinyl.shirts" }, { value: { colors, sizes, off }, updatedAt: new Date() }, { upsert: true });
+  res.redirect("/admin/vinyl-shirts?saved=1");
+});
+
+// ---- One design: print file, which blanks it's printed on, placement, vinyl ----
+const printFileUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 60 * 1024 * 1024, files: 1 },
+  fileFilter: (req, f, cb) => cb(null, ["image/png", "image/jpeg"].includes(f.mimetype)) }).single("file");
+
+router.post("/products/:id/print-file", (req, res) => {
+  printFileUpload(req, res, async err => {
+    try {
+      if (err) throw new Error(err.code === "LIMIT_FILE_SIZE" ? "That file is over 60 MB." : err.message);
+      if (!req.file) throw new Error("Use a PNG (best, with a see-through background) or a JPG.");
+      const product = await Product.findById(req.params.id);
+      if (!product) throw new Error("That shirt isn't there anymore.");
+      const [url] = await savePhotos([req.file], `print-files/${product.name}`);
+      product.printFile = url;
+      product.printifyImage = undefined;           // new file: upload it to Printify again on the next send
+      await product.save();
+      res.json({ url });
+    } catch (e) { res.status(400).json({ error: errText(e) }); }
+  });
+});
+
+async function stylesPage(res, product, extra = {}) {
+  const [blanks, vinyl] = await Promise.all([Blank.find({ active: true }).sort({ sort: 1, createdAt: 1 }).lean(), vinylShirts()]);
+  const areas = {};
+  await Promise.all(blanks.map(async b => { areas[b._id] = await printArea(b.blueprintId, b.providerId).catch(() => ({ width: 3600, height: 4800 })); }));
+  const styleOf = id => (product.styles || []).find(s => String(s.blank) === String(id));
+  res.render("admin/productStyles", { title: `${product.name} - styles`, product, blanks, areas, vinyl, styleOf, typeLabel, ...extra });
+}
+
+router.get("/products/:id/styles", async (req, res) => {
+  const product = await Product.findById(req.params.id).lean().catch(() => null);
+  if (!product) return res.redirect("/admin/products");
+  await stylesPage(res, product, { saved: req.query.saved || "", problem: req.query.problem || "" });
+});
+
+router.post("/products/:id/styles", async (req, res) => {
+  const product = await Product.findById(req.params.id).catch(() => null);
+  if (!product) return res.redirect("/admin/products");
+  const b = req.body;
+  const num = (v, lo, hi, d) => { const n = parseFloat(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+  product.placement = { x: num(b.x, 0, 1, 0.5), y: num(b.y, 0, 1, 0.4), scale: num(b.scale, 0.05, 1.5, 0.8) };
+  const chosen = asList(b.blanks);
+  const keep = (product.styles || []).filter(s => chosen.includes(String(s.blank)));
+  const dropped = (product.styles || []).filter(s => !chosen.includes(String(s.blank)));
+  for (const id of chosen) if (!keep.some(s => String(s.blank) === id) && await Blank.exists({ _id: id })) keep.push({ blank: id, products: [] });
+  product.styles = keep;
+  const vinyl = await vinylShirts();
+  product.vinyl = { on: b.vinylOn === "1", colors: asList(b.vinylColors).filter(c => vinyl.colors.some(x => x.name === c)), color: String(b.vinylColor || "").trim().slice(0, 40) };
+  await product.save();
+  if (dropped.length) await deleteProducts(dropped.flatMap(s => s.products || []));
+
+  if (b.send !== "1") return res.redirect(`/admin/products/${product._id}/styles?saved=1`);
+  // Send to Printify: upload the design once, then make or update each style's product(s)
+  try {
+    if (!product.printFile) throw new Error("Add the print file first.");
+    if (!product.styles.length) throw new Error("Tick at least one style to print on.");
+    if (!product.printifyImage?.id) { product.printifyImage = await uploadDesign(product.printFile, product.name); await product.save(); }
+    const blanks = await Blank.find({ _id: { $in: product.styles.map(s => s.blank) } });
+    for (const st of product.styles) {
+      const blank = blanks.find(x => String(x._id) === String(st.blank));
+      if (!blank) continue;
+      try {
+        const r = await syncStyle({ product, blank, imageId: product.printifyImage.id, existing: st.products || [] });
+        st.products = r.products; st.mockups = r.mockups; st.syncedAt = new Date(); st.error = undefined;
+      } catch (e) { st.error = errText(e); }
+    }
+    product.markModified("styles");
+    await product.save();
+    const failed = product.styles.filter(s => s.error).length;
+    res.redirect(`/admin/products/${product._id}/styles?saved=${failed ? "partial" : "sent"}`);
+  } catch (e) {
+    res.redirect(`/admin/products/${product._id}/styles?problem=${encodeURIComponent(errText(e))}`);
+  }
 });
 
 export default router;
