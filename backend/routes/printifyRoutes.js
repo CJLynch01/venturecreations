@@ -8,6 +8,7 @@ import Setting from "../models/Setting.js";
 import multer from "multer";
 import { savePhotos } from "../lib/uploads.js";
 import { colorHex } from "../config/shop.js";
+import { vinylShirts } from "../lib/offers.js";
 import {
   printifyEnabled, clearPrintifyCache, shops, channelName, websiteShop, setWebsiteShop,
   TYPES, typeLabel, searchCatalog, blueprint, compareShops, shopOptions, checkCosts, costBySize, sortSizes,
@@ -169,18 +170,7 @@ router.post("/blanks/:id/delete", async (req, res) => {
   res.redirect("/admin/blanks?deleted=1");
 });
 
-// ---- Vinyl shirts: the blank shirts Elisha has on hand for vinyl (checkboxes, no counts) ----
-const VINYL_DEFAULT = {
-  colors: ["White", "Black", "Navy Blue Heather", "Heather Mauve", "Dark Heather Gray", "Atlantic Green"].map(name => ({ name, hex: colorHex(name) })),
-  sizes: ["S", "M", "L", "XL", "2XL", "3XL"],
-  off: [],
-};
-export async function vinylShirts() {
-  const v = (await Setting.findOne({ key: "vinyl.shirts" }).lean())?.value;
-  return v && Array.isArray(v.colors) ? { ...VINYL_DEFAULT, ...v } : VINYL_DEFAULT;
-}
-// Is this color + size checked (on hand and offered)?
-export const vinylHas = (v, color, size) => v.colors.some(c => c.name === color) && v.sizes.includes(size) && !v.off.includes(`${color}|${size}`);
+// ---- Vinyl shirts: the blank shirts Elisha has on hand for vinyl (checkboxes, no counts; list lives in lib/offers.js) ----
 
 router.get("/vinyl-shirts", async (req, res) => {
   res.render("admin/vinylShirts", { title: "Vinyl shirts", v: await vinylShirts(), saved: req.query.saved === "1" });

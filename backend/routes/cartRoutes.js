@@ -14,7 +14,7 @@ function cartJson(c) {
     count: c.count, subtotal: c.subtotal, discount: c.discount, off: c.off, afterDiscount: c.afterDiscount,
     shipping: c.shipping, toFreeShipping: c.toFreeShipping, nextTier: c.nextTier,
     lines: c.lines.map(l => ({
-      id: l.id, name: l.product.name, image: l.product.images?.[0] || "", size: l.size, color: l.color,
+      id: l.id, name: l.product.name, image: l.image || l.product.images?.[0] || "", style: l.styleName || "", size: l.size, color: l.color,
       custom: l.custom, quantity: l.quantity, each: l.each, total: l.total, productId: String(l.product._id),
     })),
   };
@@ -44,7 +44,7 @@ router.get("/", async (req, res) => {
 // Add a shirt
 router.post("/add", async (req, res) => {
   try {
-    const { productId, size, color, quantity } = req.body;
+    const { productId, size, color, style, quantity } = req.body;
     // Personalized shirts carry the customer's text (stored like a mission name)
     const product = await Product.findById(productId).catch(() => null);
     // Custom shirts need their details, so they only go in the cart from the custom shirts page
@@ -54,7 +54,7 @@ router.post("/add", async (req, res) => {
       custom = cleanCustom({ mission: req.body.personal });
       if (!custom) throw Object.assign(new Error("Type what you'd like on your shirt."), { status: 400 });
     }
-    const p = await addItem(req, { productId, size, color, quantity, custom });
+    const p = await addItem(req, { productId, size, color, style, quantity, custom });
     await reply(req, res, `Added ${p.name}`);
   } catch (err) { fail(req, res, err); }
 });

@@ -39,6 +39,7 @@ import checkoutRoutes from "./routes/checkout.js";
 import blogRoutes from "./routes/blog.js";
 import contactFormRoutes from "./routes/contactForm.js";
 import webhookRoutes from "./routes/webhook.js";
+import { isSetUp, offerFor, loadContext, fromPrice } from "./lib/offers.js";
 import rateLimit from "express-rate-limit";
 
 const app = express();
@@ -143,7 +144,19 @@ app.use("/contact", contactFormRoutes)
 // Products with their collections attached
 async function allProducts() {
   const products = withSlugs(await Product.find().sort({ createdAt: -1 }));
-  return products.map(p => Object.assign(p, { collections: SHOP.collectionsFor(p) }));
+  // Set-up shirts (printed styles / vinyl): attach what's for sale and the lowest price for cards and search engines
+  const ready = products.filter(isSetUp);
+  const ctx = ready.length ? await loadContext(ready) : null;
+  return products.map(p => {
+    const offer = ctx && isSetUp(p) ? offerFor(p, ctx) : [];
+    const low = fromPrice(offer);
+    return Object.assign(p, {
+      collections: SHOP.collectionsFor(p), offer, displayPrice: low ?? p.price,
+      priceFrom: offer.some(s => s.sizes.some(x => x.price / 100 !== low)),
+      offerColors: offer.length ? [...new Set(offer.flatMap(s => s.colors.map(c => c.name)))] : null,
+      offerHex: Object.fromEntries(offer.flatMap(s => s.colors.map(c => [c.name, c.hex]))),
+    });
+  });
 }
 const missionProduct = products => products.find(p => SHOP.MISSION_MATCH.test(`${p.category} ${p.name}`));
 
@@ -205,7 +218,7 @@ app.get("/shop/:key", async (req, res) => {
       description: productSummary(product), image: product.images?.[0], type: "product", price: product.price,
       jsonld: [productJsonLd(req, product), breadcrumbJsonLd(req, [{ name: "Shop", path: "/shop" }, ...(coll ? [{ name: coll.name, path: `/shop?c=${coll.id}` }] : []), { name: product.name, path: productPath(product) }])],
     });
-    res.render("shop/product", { title: product.name, product, related, page: "shop" });
+    res.render("shop/product", { title: product.name, product, related, page: "shop", offer: product.offer || [] });
   } catch (err) {
     if (err.name === "CastError") return res.status(404).render("404");
     console.error("Error loading product:", err);

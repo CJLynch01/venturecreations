@@ -11,6 +11,7 @@ const userSchema = new mongoose.Schema({
       quantity: { type: Number, default: 1 },
       size: String,
       color: String,
+      style: String,   // printed blank id, "vinyl", or empty for shirts sold the old way
       // Mission shirt builder details (empty for regular shirts)
       custom: {
         mission: String,

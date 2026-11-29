@@ -44,7 +44,7 @@
     if (!drawer || !c) return;
     $('#cartN').textContent = c.count;
     $('#drawerBody').innerHTML = c.lines.length ? c.lines.map(l => `<div class="ci"><img src="${esc(l.image)}" alt="">
-        <div><b>${esc(l.name)}</b><small>${esc([l.size, l.color].filter(Boolean).join(' · '))}</small>
+        <div><b>${esc(l.name)}</b><small>${esc([l.style, l.size, l.color].filter(Boolean).join(' · '))}</small>
         ${l.custom ? `<small>${esc(l.custom.mission)}${l.custom.place ? ' · ' + esc(l.custom.place) : ''}</small>${l.custom.things && l.custom.things.length ? `<small>${esc(l.custom.things.join(' · '))}</small>` : ''}` : ''}
         <small class="tabnum">${l.quantity} × ${money(l.each)}</small></div>
         <div class="r"><b class="tabnum">${money(l.total)}</b><button class="linkbtn" type="button" data-remove="${esc(l.id)}">Remove</button></div></div>`).join('')

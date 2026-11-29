@@ -36,11 +36,11 @@ export function productSummary(p) {
   if (p.description) return p.description.replace(/\s+/g, " ").trim().slice(0, 155);
   // The most specific collection it's in (e.g. Christmas rather than Mission & faith)
   const coll = COLLECTIONS.filter(c => collectionsFor(p).includes(c.id)).pop();
-  const colors = (p.colors || []).slice(0, 4);
+  const colors = (p.offerColors || p.colors || []).slice(0, 4);
   const colorText = colors.length > 1 ? `${colors.slice(0, -1).join(", ")} and ${colors.at(-1)}` : colors[0] || "";
   const kind = missionStyleOf(p) ? "Custom missionary shirt" : `${p.name} t-shirt`;
   const from = coll && coll.id !== "fun" ? `from the Venture Creations ${coll.name} collection` : "from Venture Creations";
-  return `${kind} ${from}. $${p.price.toFixed(2)}, made to order${colorText ? ` in ${colorText}` : ""}.`.slice(0, 160);
+  return `${kind} ${from}. ${p.priceFrom ? "From " : ""}$${(p.displayPrice ?? p.price).toFixed(2)}, made to order${colorText ? ` in ${colorText}` : ""}.`.slice(0, 160);
 }
 
 // schema.org data for a product page (shows price and photo in Google, used by Merchant Center and Pinterest)
@@ -61,7 +61,7 @@ export function productJsonLd(req, p) {
       "@type": "Offer",
       url,
       priceCurrency: "USD",
-      price: p.price.toFixed(2),
+      price: (p.displayPrice ?? p.price).toFixed(2),
       availability: "https://schema.org/InStock",   // made to order
       itemCondition: "https://schema.org/NewCondition",
       seller: { "@type": "Organization", name: SITE_NAME },

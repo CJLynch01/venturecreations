@@ -12,9 +12,9 @@
     <div>
       <% c.lines.forEach(l => { %>
         <div class="ci">
-          <img src="<%= l.product.images[0] %>" alt="">
+          <img src="<%= l.image || l.product.images[0] %>" alt="">
           <div><a href="/shop/<%= l.product._id %>" style="color:inherit;text-decoration:none"><b><%= l.product.name %></b></a>
-            <small><%= [l.size, l.color].filter(Boolean).join(' · ') %></small>
+            <small><%= [l.styleName, l.size, l.color].filter(Boolean).join(' · ') %></small>
             <% if (l.custom) { %><small><%= l.custom.mission %><%= l.custom.place ? ' · ' + l.custom.place : '' %></small><% if (l.custom.things.length) { %><small><%= l.custom.things.join(' · ') %></small><% } %><% } %>
             <small class="tabnum"><%= money(l.each) %> each</small>
           </div>

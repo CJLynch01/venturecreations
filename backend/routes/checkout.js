@@ -7,7 +7,7 @@ const router = express.Router();
 
 // What she needs to print, written into the Stripe line item so it shows on the order
 function lineName(l) {
-  const bits = [l.size, l.color].filter(Boolean);
+  const bits = [l.styleName, l.size, l.color].filter(Boolean);
   if (l.custom) {
     bits.push(`"${l.custom.mission}"`);
     if (l.custom.place) bits.push(`${missionStyleOf(l.product)?.placeTag || 'center'}: ${l.custom.place}`);
@@ -29,7 +29,7 @@ router.post('/create-checkout-session', async (req, res) => {
     const lineItems = cart.lines.map(l => ({
       price_data: {
         currency: 'usd',
-        product_data: { name: lineName(l), ...(photo(l.product.images?.[0]) ? { images: [photo(l.product.images[0])] } : {}) },
+        product_data: { name: lineName(l), ...(photo(l.image || l.product.images?.[0]) ? { images: [photo(l.image || l.product.images[0])] } : {}) },
         // Group discount is taken off each shirt so Stripe's total matches the cart
         unit_amount: Math.round(l.each * (1 - cart.off) * 100),
       },

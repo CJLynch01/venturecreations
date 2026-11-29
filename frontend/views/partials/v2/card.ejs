@@ -5,7 +5,8 @@
     <% if (shop.missionStyleOf(p)) { %><span class="badge">Personalize it</span><% } %>
   </span>
   <h3><%= p.name %></h3>
-  <span class="row"><span class="tabnum">$<%= p.price.toFixed(2) %></span>
-    <% if (p.colors && p.colors.length) { %><span class="dots" aria-label="<%= p.colors.length %> colors"><% p.colors.slice(0, 5).forEach(c => { %><i style="background:<%= shop.colorHex(c) %>" title="<%= c %>"></i><% }) %></span><% } %>
+  <% const cardColors = p.offerColors || p.colors || []; %>
+  <span class="row"><span class="tabnum"><%= p.priceFrom ? 'from ' : '' %>$<%= (p.displayPrice ?? p.price).toFixed(2) %></span>
+    <% if (cardColors.length) { %><span class="dots" aria-label="<%= cardColors.length %> colors"><% cardColors.slice(0, 5).forEach(c => { %><i style="background:<%= (p.offerHex && p.offerHex[c]) || shop.colorHex(c) %>" title="<%= c %>"></i><% }) %></span><% } %>
   </span>
 </a>

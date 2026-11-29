@@ -15,11 +15,33 @@
       <div class="eyebrow"><%= shop.COLLECTIONS.filter(c => shop.collectionsFor(product).includes(c.id)).map(c => c.name).join(' · ') %></div>
       <h1><%= product.name %></h1>
     </div>
-    <div class="price tabnum">$<%= product.price.toFixed(2) %></div>
+    <div class="price tabnum" id="priceEl"><%= offer.length ? (product.priceFrom ? 'From ' : '') + '$' + product.displayPrice.toFixed(2) : '$' + product.price.toFixed(2) %></div>
     <% if (product.description) { %><div class="pdesc"><%= product.description %></div><% } %>
     <input type="hidden" name="productId" value="<%= product._id %>">
 
-    <% if (product.colors && product.colors.length) { %>
+    <% if (offer.length) { %>
+      <%# Set-up shirt: pick a style (printed blanks / vinyl), then a color and size from that style %>
+      <input type="hidden" name="style" id="styleIn" value="<%= offer[0].key %>">
+      <input type="hidden" name="color" id="colorIn" value="">
+      <input type="hidden" name="size" id="sizeIn" value="">
+      <div class="field" <%= offer.length > 1 ? '' : 'hidden' %>><span class="lbl">Style: <span id="styleLabel"><%= offer[0].name %></span></span>
+        <div class="seg" data-pick="style">
+          <% offer.forEach((s, i) => { %><button type="button" aria-pressed="<%= i === 0 %>" data-v="<%= s.key %>"><%= s.name %></button><% }) %>
+        </div></div>
+      <div class="field"><span class="lbl">Color: <span id="colorName"></span></span>
+        <div class="swatches" data-pick="color" id="swatchBox"></div></div>
+      <div class="field"><span class="lbl">Size</span>
+        <div class="sizes" data-pick="size" id="sizeBox"></div>
+        <details class="chart"><summary>Size chart (inches)</summary>
+          <div class="tablewrap" style="margin-top:8px"><table class="tabnum">
+            <tr><th></th><% shop.SIZE_CHART.sizes.forEach(s => { %><th><%= s %></th><% }) %></tr>
+            <% shop.SIZE_CHART.rows.forEach(r => { %><tr><% r.forEach(v => { %><td><%= v %></td><% }) %></tr><% }) %>
+          </table></div>
+          <p class="muted" style="font-size:13px"><%= shop.SIZE_CHART.note %></p>
+        </details>
+      </div>
+      <script type="application/json" id="offerData"><%- JSON.stringify(offer.map(s => ({ key: s.key, name: s.name, how: s.how, vinylColor: s.vinylColor || '', colors: s.colors, sizes: s.sizes }))).replace(/</g, '\\u003c') %></script>
+    <% } else if (product.colors && product.colors.length) { %>
       <div class="field"><span class="lbl">Color: <span id="colorName"><%= product.colors[0] %></span></span>
         <input type="hidden" name="color" id="colorIn" value="<%= product.colors[0] %>">
         <div class="swatches" data-pick="color">
@@ -27,7 +49,7 @@
         </div></div>
     <% } %>
 
-    <% if (product.sizes && product.sizes.length) { %>
+    <% if (!offer.length && product.sizes && product.sizes.length) { %>
       <div class="field"><span class="lbl">Size</span>
         <input type="hidden" name="size" id="sizeIn" value="">
         <div class="sizes" data-pick="size">
@@ -51,12 +73,68 @@
     <div class="msg" id="buyMsg" role="alert"></div>
     <button class="btn block" type="submit">Add to cart</button>
     <div class="ship">
-      <span><b>Made to order</b> just for you.</span>
+      <span id="howLine"><b>Made to order</b> just for you.</span>
       <span>Free shipping over $<%= shop.FREE_SHIPPING_OVER %> · Satisfaction guarantee</span>
       <span>Ordering <%= [...shop.BULK_TIERS].reverse()[0].min %> or more? <a href="/groups">Group prices</a> drop automatically in the cart.</span>
     </div>
   </form>
 </div></div>
+
+<% if (offer.length) { %>
+<script>
+// Style -> color -> size for set-up shirts. Prices shown here are only for the customer to see;
+// the cart checks every choice and price again on the server.
+(() => {
+  const styles = JSON.parse(document.getElementById('offerData').textContent);
+  const $ = id => document.getElementById(id);
+  const money = c => '$' + (c / 100).toFixed(2);
+  const firstPhoto = $('mainImg') ? $('mainImg').src : '';
+  const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+  let st = styles[0];
+
+  function price() {
+    const size = $('sizeIn').value, s = st.sizes.find(x => x.size === size);
+    if (s) { $('priceEl').textContent = money(s.price); return; }
+    const all = st.sizes.map(x => x.price), lo = Math.min(...all);
+    $('priceEl').textContent = (all.some(p => p !== lo) ? 'From ' : '') + money(lo);
+  }
+  function sizes() {
+    const c = st.colors.find(x => x.name === $('colorIn').value) || st.colors[0];
+    const cur = $('sizeIn').value;
+    $('sizeBox').innerHTML = st.sizes.map(s => {
+      const ok = c.sizes.includes(s.size);
+      return `<button type="button" data-v="${esc(s.size)}" aria-pressed="${ok && s.size === cur}" ${ok ? '' : 'disabled title="Not available in this color"'}>${esc(s.size)}</button>`;
+    }).join('');
+    if (!c.sizes.includes(cur)) $('sizeIn').value = '';
+    price();
+  }
+  function photo() {
+    const c = st.colors.find(x => x.name === $('colorIn').value);
+    if ($('mainImg')) $('mainImg').src = (c && c.photo) || firstPhoto;
+  }
+  function colors() {
+    const keep = st.colors.some(c => c.name === $('colorIn').value) ? $('colorIn').value : st.colors[0].name;
+    $('colorIn').value = keep; $('colorName').textContent = keep;
+    $('swatchBox').innerHTML = st.colors.map(c =>
+      `<button type="button" class="sw" style="background:${esc(c.hex)}" aria-label="${esc(c.name)}" title="${esc(c.name)}" aria-pressed="${c.name === keep}" data-v="${esc(c.name)}"></button>`).join('');
+    sizes();
+  }
+  function how() {
+    $('howLine').innerHTML = st.how === 'vinyl'
+      ? `<b>Vinyl${st.vinylColor ? ': ' + esc(st.vinylColor) : ''}</b>, cut and pressed by hand.`
+      : '<b>Printed to order</b> just for you.';
+  }
+  $('styleIn').addEventListener('change', () => {
+    st = styles.find(s => s.key === $('styleIn').value) || styles[0];
+    $('styleLabel').textContent = st.name;
+    colors(); photo(); how();
+  });
+  $('colorIn').addEventListener('change', () => { sizes(); photo(); });
+  $('sizeIn').addEventListener('change', price);
+  colors(); how();
+})();
+</script>
+<% } %>
 
 <% if (related.length) { %>
 <section class="blk gut" style="padding-top:0"><div class="in">
