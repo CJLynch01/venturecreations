@@ -21,13 +21,13 @@
 
     <% if (offer.length) { %>
       <%# Set-up shirt: pick a style (printed blanks / vinyl), then a color and size from that style %>
-      <input type="hidden" name="style" id="styleIn" value="<%= offer[0].key %>">
       <input type="hidden" name="color" id="colorIn" value="">
       <input type="hidden" name="size" id="sizeIn" value="">
-      <div class="field" <%= offer.length > 1 ? '' : 'hidden' %>><span class="lbl">Style: <span id="styleLabel"><%= offer[0].name %></span></span>
-        <div class="seg" data-pick="style">
-          <% offer.forEach((s, i) => { %><button type="button" aria-pressed="<%= i === 0 %>" data-v="<%= s.key %>"><%= s.name %></button><% }) %>
-        </div></div>
+      <% const lowest = s => Math.min(...s.sizes.map(x => x.price)) / 100; %>
+      <div class="field" <%= offer.length > 1 ? '' : 'hidden' %>><label class="lbl" for="styleIn">Style</label>
+        <select name="style" id="styleIn" class="style-select">
+          <% offer.forEach(s => { %><option value="<%= s.key %>"><%= s.name %> · from $<%= lowest(s).toFixed(2) %></option><% }) %>
+        </select></div>
       <div class="field"><span class="lbl">Color: <span id="colorName"></span></span>
         <div class="swatches" data-pick="color" id="swatchBox"></div></div>
       <div class="field"><span class="lbl">Size</span>
@@ -126,7 +126,6 @@
   }
   $('styleIn').addEventListener('change', () => {
     st = styles.find(s => s.key === $('styleIn').value) || styles[0];
-    $('styleLabel').textContent = st.name;
     colors(); photo(); how();
   });
   $('colorIn').addEventListener('change', () => { sizes(); photo(); });
