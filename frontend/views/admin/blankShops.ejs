@@ -3,6 +3,7 @@
   const money = c => c == null || !isFinite(c) ? '—' : '$' + (c / 100).toFixed(2);
   const us = rows.filter(r => r.country === 'US');
   const others = rows.filter(r => r.country !== 'US');
+  const days = d => d == null ? '—' : d < 1 ? 'under 1 day' : `${Math.round(d * 10) / 10} days`;
 %>
 <style>
   .bs-head{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
@@ -40,7 +41,7 @@
           <td><b><%= r.title %></b><br><span class="muted" style="font-size:12px"><%= [r.region, r.country].filter(Boolean).join(', ') || '—' %></span></td>
           <td class="n bs-price">—</td>
           <td class="n"><%= r.shipping ? money(r.shipping.first) + ' / ' + money(r.shipping.additional) : '—' %></td>
-          <td class="n"><%= r.days != null ? r.days + ' days' : '—' %></td>
+          <td class="n"><%= days(r.days) %></td>
           <td class="n"><%= r.colors %></td>
           <td style="font-size:13px"><%= r.sizes.length ? r.sizes[0] + '–' + r.sizes[r.sizes.length - 1] : '—' %></td>
           <td><form action="/admin/blanks/add/<%= bp.id %>" method="POST" class="bs-use"><input type="hidden" name="providerId" value="<%= r.id %>"><input type="hidden" name="type" value="<%= type || 'tee' %>"><button class="btn ghost" type="submit">Use this shop</button></form></td>

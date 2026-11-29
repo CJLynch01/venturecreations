@@ -170,13 +170,8 @@ function pickVariants(variants, wantColors = []) {
   return out;
 }
 
-// Returns { costs: [{id, color, size, cost}], hex: {color: "#..."} }. Always deletes the draft, even if reading it fails.
-export async function checkCosts(bpId, ppId, wantColors = []) {
-  const shop = await websiteShop();
-  if (!shop) throw new Error("Pick the website store on the Printify page first (prices are checked there, never in the Etsy store).");
-  const opts = await shopOptions(bpId, ppId);
-  const picked = pickVariants(opts.variants, wantColors);
-  if (!picked.length) throw new Error("This shop has no shirts to check.");
+// One throwaway draft: make it, read what Printify charges for these variants, delete it (even if reading fails)
+async function draftCosts(shop, bpId, ppId, picked, meta) {
   const imageId = await placeholderImageId();
   const draft = await call("POST", `/shops/${shop.id}/products.json`, {
     title: "Price check - deleted automatically", description: "Temporary product the website uses to read prices.",
@@ -188,12 +183,38 @@ export async function checkCosts(bpId, ppId, wantColors = []) {
     const p = await call("GET", `/shops/${shop.id}/products/${draft.id}.json`);
     const hex = {};
     (p.options || []).filter(o => o.type === "color").forEach(o => (o.values || []).forEach(v => { if (v.colors?.[0]) hex[v.title] = v.colors[0]; }));
-    const meta = new Map(opts.variants.map(v => [v.id, v]));
     const costs = (p.variants || []).filter(v => meta.has(v.id) && v.cost).map(v => ({ ...meta.get(v.id), cost: v.cost }));
     return { costs, hex };
   } finally {
     await call("DELETE", `/shops/${shop.id}/products/${draft.id}.json`).catch(e => console.error("Couldn't delete Printify price-check draft", draft.id, e.message));
   }
+}
+
+// What Printify charges. Returns { costs: [{id, color, size, cost}], hex: {color: "#..."} }.
+// every=false: one draft (a sample, for comparing shops). every=true: as many drafts as it takes to cover every
+// wanted color (all colors if none are picked), since Printify allows only 100 variants per product.
+export async function checkCosts(bpId, ppId, wantColors = [], { every = false } = {}) {
+  const shop = await websiteShop();
+  if (!shop) throw new Error("Pick the website store on the Printify page first (prices are checked there, never in the Etsy store).");
+  const opts = await shopOptions(bpId, ppId);
+  const meta = new Map(opts.variants.map(v => [v.id, v]));
+  if (!every) {
+    const picked = pickVariants(opts.variants, wantColors);
+    if (!picked.length) throw new Error("This shop has no shirts to check.");
+    return draftCosts(shop, bpId, ppId, picked, meta);
+  }
+  let left = opts.variants.filter(v => !wantColors.length || wantColors.includes(v.color));
+  if (!left.length) throw new Error("This shop has no shirts to check.");
+  const out = { costs: [], hex: {} };
+  for (let round = 0; left.length && round < 12; round++) {
+    const picked = pickVariants(left, []);
+    if (!picked.length) picked.push(...left.slice(0, 100));       // a single color with over 100 sizes (never for shirts)
+    const r = await draftCosts(shop, bpId, ppId, picked, meta);
+    out.costs.push(...r.costs); Object.assign(out.hex, r.hex);
+    const done = new Set(picked.map(v => v.id));
+    left = left.filter(v => !done.has(v.id));
+  }
+  return out;
 }
 
 // Highest cost per size (colors can differ by a few cents; using the highest keeps profit honest)

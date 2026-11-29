@@ -2,7 +2,7 @@
 <%
   const money = c => c == null ? '—' : '$' + (c / 100).toFixed(2);
   const prices = blank.prices || {};
-  const hexOf = t => (blank.allColors.find(c => c.title === t) || {}).hex || '';
+  const days = d => d == null ? '' : d < 1 ? 'under 1 day' : `about ${Math.round(d * 10) / 10} days`;
 %>
 <style>
   .be-head{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
@@ -37,7 +37,7 @@
     <% if (blank.image) { %><img src="<%= blank.image %>" alt=""><% } %>
     <div><h1 style="font-size:clamp(26px,3.5vw,38px);margin:0"><%= blank.name %></h1>
       <p class="muted" style="margin:4px 0 0"><%= blank.blueprintTitle %> · <%= blank.brand %> <%= blank.model %><br>
-        Printed by <b><%= blank.providerTitle %></b><%= blank.productionDays ? ` · about ${blank.productionDays} days to print` : '' %><%= blank.shipping && blank.shipping.first != null ? ` · US shipping ${money(blank.shipping.first)} first, ${money(blank.shipping.additional)} each extra` : '' %></p></div>
+        Printed by <b><%= blank.providerTitle %></b><%= blank.productionDays != null ? ` · ${days(blank.productionDays)} to print` : '' %><%= blank.shipping && blank.shipping.first != null ? ` · US shipping ${money(blank.shipping.first)} first, ${money(blank.shipping.additional)} each extra` : '' %></p></div>
   </div>
 
   <form id="be-form" action="/admin/blanks/<%= blank._id %>" method="POST" style="display:grid;gap:18px">
@@ -67,19 +67,20 @@
         <% sizes.forEach(s => { %><label><input type="checkbox" name="sizes" value="<%= s %>" <%= blank.sizes.includes(s) ? 'checked' : '' %>><%= s %></label><% }) %>
       </div>
       <div class="tablewrap"><table class="be-prices">
-        <thead><tr><th>Size</th><th>Printify cost</th><th>Your price</th><th>Profit</th></tr></thead>
+        <thead><tr><th>Size</th><th>Printify cost</th><th>Your price</th><th>Stripe fee</th><th>You keep</th></tr></thead>
         <tbody>
         <% sizes.forEach(s => { %>
           <tr data-size="<%= s %>" data-cost="<%= cost[s] || '' %>">
             <td><b><%= s %></b></td>
             <td class="tabnum"><%= money(cost[s]) %></td>
             <td>$<input name="price_<%= s %>" inputmode="decimal" value="<%= prices[s] ? (prices[s] / 100).toFixed(2) : '' %>" aria-label="Price for <%= s %>"></td>
+            <td class="tabnum be-fee">—</td>
             <td class="tabnum be-profit">—</td>
           </tr>
         <% }) %>
         </tbody></table></div>
-      <p class="muted" style="margin:0;font-size:13px">Profit is your price minus what Printify charges for the shirt. Shipping is separate.
-        <%= blank.costsAt ? `Costs checked ${new Date(blank.costsAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}.` : 'Costs not checked yet.' %>
+      <p class="muted" style="margin:0;font-size:13px"><b>You keep</b> = your price − Printify's shirt cost − Stripe's fee (2.9% + 30¢). Customers pay shipping at checkout; on free-shipping orders (over $100) Printify's shipping (<%= blank.shipping && blank.shipping.first != null ? money(blank.shipping.first) + ' first shirt' : 'per order' %>) comes out of this too. Red means under $5.
+        <%= blank.costsAt ? `Costs checked ${new Date(blank.costsAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Denver' })}${blank.colors.length ? ` for the ${blank.colors.length} color${blank.colors.length === 1 ? '' : 's'} you sell` : ''}.` : 'Costs not checked yet.' %>
         <button class="btn ghost" type="button" id="be-suggest" style="padding:6px 10px;margin-left:6px">Fill empty prices (cost + $12)</button></p>
     </div>
 
@@ -107,9 +108,12 @@
   const update = () => rows.forEach(r => {
     const on = f.querySelector(`input[name=sizes][value="${CSS.escape(r.dataset.size)}"]`).checked;
     r.classList.toggle('off', !on);
-    const cost = +r.dataset.cost, price = Math.round(parseFloat(r.querySelector('input').value) * 100), cell = r.querySelector('.be-profit');
+    const cost = +r.dataset.cost, price = Math.round(parseFloat(r.querySelector('input').value) * 100), cell = r.querySelector('.be-profit'), feeCell = r.querySelector('.be-fee');
+    const fee = price ? Math.round(price * 0.029) + 30 : 0;
+    feeCell.textContent = price ? money(fee) : '—';
     if (!cost || !price) { cell.textContent = '—'; cell.classList.remove('be-low'); return; }
-    cell.textContent = money(price - cost); cell.classList.toggle('be-low', price - cost < 500);
+    const keep = price - cost - fee;
+    cell.textContent = money(keep); cell.classList.toggle('be-low', keep < 500);
   });
   f.addEventListener('input', update); f.addEventListener('change', update); update();
 

@@ -101,7 +101,7 @@ router.post("/blanks/add/:bp", async (req, res) => {
 
 // Read costs (and color swatches) from Printify into a blank. Suggests prices for sizes that don't have one yet.
 async function fillCosts(blank) {
-  const { costs, hex } = await checkCosts(blank.blueprintId, blank.providerId, blank.colors);
+  const { costs, hex } = await checkCosts(blank.blueprintId, blank.providerId, blank.colors, { every: true });
   const byId = new Map(costs.map(c => [c.id, c.cost]));
   blank.variants = blank.variants.map(v => ({ id: v.id, color: v.color, size: v.size, cost: byId.get(v.id) ?? v.cost }));
   blank.allColors = blank.allColors.map(c => ({ title: c.title, hex: hex[c.title] || c.hex || "" }));
