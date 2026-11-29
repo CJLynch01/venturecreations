@@ -257,7 +257,7 @@ export async function uploadDesign(url, name) {
 
 // Make or update this design's Printify product(s) on one blank. Colors x sizes over 100 are split into several
 // products (Printify's limit); customers never see that. Returns { products, mockups } to save on the style.
-export async function syncStyle({ product, blank, imageId, existing = [], prices = {}, colors = [] }) {
+export async function syncStyle({ product, blank, imageId, existing = [], prices = {}, colors = [], textColor = "" }) {
   const shop = await websiteShop();
   if (!shop) throw new Error("Pick the website store on the Printify page first.");
   // the design's own colors (if she picked some), always within the blank's colors
@@ -274,7 +274,7 @@ export async function syncStyle({ product, blank, imageId, existing = [], prices
   for (let i = 0; i < groups.length; i++) {
     const g = groups[i];
     const body = {
-      title: `${product.name} - ${blank.name}${groups.length > 1 ? ` (${i + 1})` : ""}`,
+      title: `${product.name} - ${blank.name}${textColor ? ` - ${textColor} text` : ""}${groups.length > 1 ? ` (${i + 1})` : ""}`,
       description: product.description || product.name,
       blueprint_id: blank.blueprintId, print_provider_id: blank.providerId,
       variants: g.map(v => ({ id: v.id, price: priceOf(v.size), is_enabled: true })),

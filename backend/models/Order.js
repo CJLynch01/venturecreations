@@ -42,7 +42,7 @@ const orderSchema = new mongoose.Schema({
   printify: {
     state: String,            // waiting (draft ready) -> sent -> shipped; or canceled / error
     orderId: String,          // Printify's order id
-    lines: [{ _id: false, productId: mongoose.Schema.Types.ObjectId, name: String, styleName: String, color: String, size: String,
+    lines: [{ _id: false, productId: mongoose.Schema.Types.ObjectId, name: String, styleName: String, version: String, versionName: String, color: String, size: String,
       quantity: Number, printifyProductId: String, variantId: Number }],
     cost: Number,             // what Printify charges for the shirts, cents
     shippingCost: Number,     // what Printify charges to ship, cents

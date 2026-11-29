@@ -15,11 +15,13 @@ const siteBase = () => (process.env.CLIENT_URL || "https://venturecreations.net"
 const money = c => "$" + (Number(c || 0) / 100).toFixed(2);
 
 // Which Printify product and variant a printed choice is
-async function printifyLine(product, blankId, color, size) {
+async function printifyLine(product, blankId, color, size, version = "") {
   const st = (product.styles || []).find(s => String(s.blank) === String(blankId));
   const blank = st && await Blank.findById(blankId).lean();
   const v = blank?.variants.find(x => x.color === color && x.size === size);
-  const p = v && st.products.find(x => (x.variantIds || []).includes(v.id));
+  // designs with text colors: that text color's own Printify products
+  const products = (product.versions || []).length ? ((st?.versions || []).find(x => x.key === version)?.products || []) : (st?.products || []);
+  const p = v && products.find(x => (x.variantIds || []).includes(v.id));
   return p ? { printifyProductId: p.id, variantId: v.id } : null;
 }
 
@@ -28,8 +30,8 @@ export async function recordCheckout(sessionId, cart) {
   const lines = [];
   for (const l of cart.lines) {
     const line = { productId: l.product._id, name: l.product.name, styleName: l.styleName || "", how: l.how || "",
-      color: l.color, size: l.size, quantity: l.quantity, price: l.each };
-    if (l.how === "printed") Object.assign(line, await printifyLine(l.product, l.style, l.color, l.size) || {});
+      color: l.color, size: l.size, quantity: l.quantity, price: l.each, version: l.version || "", versionName: l.versionName || "" };
+    if (l.how === "printed") Object.assign(line, await printifyLine(l.product, l.style, l.color, l.size, l.version || "") || {});
     lines.push(line);
   }
   await PendingCheckout.create({ sessionId, lines });
@@ -70,8 +72,8 @@ export async function startPrintify(order) {
   order.hasVinyl = pending.lines.some(l => l.how === "vinyl");
   // Better names on the order lines (Stripe's names are cut to fit); quantities stay as Stripe charged them
   if (!printed.length) { await order.save(); return; }
-  order.printify = { lines: printed.map(({ productId, name, styleName, color, size, quantity, printifyProductId, variantId }) =>
-    ({ productId, name, styleName, color, size, quantity, printifyProductId, variantId })) };
+  order.printify = { lines: printed.map(({ productId, name, styleName, version, versionName, color, size, quantity, printifyProductId, variantId }) =>
+    ({ productId, name, styleName, version, versionName, color, size, quantity, printifyProductId, variantId })) };
   try {
     if (!printifyEnabled()) throw new Error("Printify isn't connected (PRINTIFY_TOKEN).");
     await makeDraft(order);
@@ -89,7 +91,7 @@ async function notifyShop(order) {
   const to = [shopAddress(), ...String(process.env.NOTIFY_EMAILS || "").split(",")].map(s => s.trim()).filter(Boolean);
   if (!to.length) return;
   const p = order.printify, label = orderLabel(order), link = `${siteBase()}/admin/approvals#o-${order._id}`;
-  const lines = p.lines.map(l => `${l.quantity} x ${l.name}${l.styleName ? ` (${l.styleName})` : ""}, ${l.color}, ${l.size}`);
+  const lines = p.lines.map(l => `${l.quantity} x ${l.name}${l.styleName ? ` (${l.styleName})` : ""}${l.versionName ? `, text ${l.versionName}` : ""}, ${l.color}, ${l.size}`);
   const ok = p.state === "waiting";
   const text = [
     ok ? `Order ${label} is ready to send to Printify. Nothing is printed or charged until you approve it.` : `Order ${label} needs a look before it can go to Printify:`,
@@ -139,7 +141,7 @@ export async function redoDraft(order, address) {
     if (l.printifyProductId) continue;
     const product = await Product.findById(l.productId).lean();
     const blank = product && (product.styles || []).length ? await Blank.findOne({ _id: { $in: product.styles.map(s => s.blank) }, name: l.styleName }).lean() : null;
-    if (blank) Object.assign(l, await printifyLine(product, blank._id, l.color, l.size) || {});
+    if (blank) Object.assign(l, await printifyLine(product, blank._id, l.color, l.size, l.version || "") || {});
   }
   try { await makeDraft(order); } catch (e) { order.printify.state = "error"; order.printify.error = e.message; }
   await order.save();

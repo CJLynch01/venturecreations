@@ -12,15 +12,15 @@ import { vinylShirts } from "../lib/offers.js";
 import Order from "../models/Order.js";
 import { approve, cancelDraft, redoDraft, checkShipments } from "../lib/printifyOrders.js";
 import { orderLabel } from "../lib/orders.js";
-import { backfillPlan, startBackfill, job as backfillJob, startResync, resyncJob } from "../lib/backfill.js";
+import { sendToPrintify, copyDesign, startResync, resyncJob } from "../lib/designs.js";
 import {
   printifyEnabled, clearPrintifyCache, shops, channelName, websiteShop, setWebsiteShop,
   TYPES, typeLabel, searchCatalog, blueprint, compareShops, shopOptions, checkCosts, costBySize, sortSizes,
-  printArea, uploadDesign, syncStyle, deleteProducts,
+  printArea, uploadDesign, syncStyle, deleteProducts, otherStoreDesigns,
 } from "../lib/printify.js";
 
 const router = express.Router();
-router.use(["/printify", "/blanks", "/vinyl-shirts", "/products/:id/styles", "/products/:id/print-file", "/approvals", "/backfill"], ensureAdmin);
+router.use(["/printify", "/blanks", "/vinyl-shirts", "/products/:id/styles", "/products/:id/print-file", "/products/:id/text-colors", "/products/:id/design-from-printify", "/approvals"], ensureAdmin);
 
 const asList = v => (Array.isArray(v) ? v : v == null ? [] : [v]).map(String);
 const errText = e => e?.message || String(e);
@@ -133,7 +133,7 @@ router.get("/blanks/:id", async (req, res) => {
     if (!v.cost || (blank.colors.length && !blank.colors.includes(v.color))) return;
     cost[v.size] = Math.max(cost[v.size] || 0, v.cost);
   });
-  const designCount = await Product.countDocuments({ "styles.blank": blank._id, "printifyImage.id": { $exists: true } });
+  const designCount = await Product.countDocuments({ "styles.blank": blank._id, $or: [{ "printifyImage.id": { $exists: true } }, { "versions.0": { $exists: true } }] });
   res.render("admin/blankEdit", {
     title: blank.name, blank, cost, sizes: sortSizes(blank.allSizes || []), TYPES,
     isNew: req.query.new === "1", saved: req.query.saved === "1", costError: req.query.costError || "", refreshed: req.query.refreshed === "1",
@@ -216,8 +216,11 @@ router.post("/products/:id/print-file", (req, res) => {
       const product = await Product.findById(req.params.id);
       if (!product) throw new Error("That shirt isn't there anymore.");
       const [url] = await savePhotos([req.file], `print-files/${product.name}`);
-      product.printFile = url;
-      product.printifyImage = undefined;           // new file: upload it to Printify again on the next send
+      const ver = req.query.version ? product.versions.find(v => v.key === req.query.version) : null;
+      if (req.query.version && !ver) throw new Error("That text color isn't on this shirt anymore.");
+      const target = ver || product;
+      target.printFile = url;
+      target.printifyImage = undefined;            // new file: upload it to Printify again on the next send
       await product.save();
       res.json({ url });
     } catch (e) { res.status(400).json({ error: errText(e) }); }
@@ -229,7 +232,11 @@ async function stylesPage(res, product, extra = {}) {
   const areas = {};
   await Promise.all(blanks.map(async b => { areas[b._id] = await printArea(b.blueprintId, b.providerId).catch(() => ({ width: 3600, height: 4800 })); }));
   const styleOf = id => (product.styles || []).find(s => String(s.blank) === String(id));
-  res.render("admin/productStyles", { title: `${product.name} - styles`, product, blanks, areas, vinyl, styleOf, typeLabel, ...extra });
+  // designs already in her Printify stores, for "copy a design from Printify" (only ones on a blank we have)
+  const designs = (await otherStoreDesigns().catch(() => []))
+    .filter(d => blanks.some(b => b.blueprintId === d.blueprintId))
+    .map(d => ({ id: d.id, title: d.title.length > 70 ? d.title.slice(0, 67) + "…" : d.title, shop: d.shop }));
+  res.render("admin/productStyles", { title: `${product.name} - styles`, product, blanks, areas, vinyl, styleOf, typeLabel, designs, ...extra });
 }
 
 router.get("/products/:id/styles", async (req, res) => {
@@ -269,50 +276,72 @@ router.post("/products/:id/styles", async (req, res) => {
     return res.redirect(`/admin/products/${product._id}/styles?problem=${encodeURIComponent("Pick at least one color for each style (or untick the style).")}`);
   }
   product.styles = keep;
+  // text color names and swatches can be edited in place
+  for (const v of product.versions || []) {
+    const n = String(b[`vname_${v.key}`] || "").trim().slice(0, 30); if (n) v.name = n;
+    if (/^#[0-9a-f]{6}$/i.test(b[`vhex_${v.key}`] || "")) v.hex = b[`vhex_${v.key}`];
+  }
   const vinyl = await vinylShirts();
   product.vinyl = { on: b.vinylOn === "1", colors: asList(b.vinylColors).filter(c => vinyl.colors.some(x => x.name === c)), color: String(b.vinylColor || "").trim().slice(0, 40) };
   await product.save();
-  if (dropped.length) await deleteProducts(dropped.flatMap(s => s.products || []));
+  if (dropped.length) await deleteProducts(dropped.flatMap(s => [...(s.products || []), ...(s.versions || []).flatMap(v => v.products || [])]));
 
   if (b.send !== "1") return res.redirect(`/admin/products/${product._id}/styles?saved=1`);
-  // Send to Printify: upload the design once, then make or update each style's product(s)
   try {
-    if (!product.printFile) throw new Error("Add the print file first.");
-    if (!product.styles.length) throw new Error("Tick at least one style to print on.");
-    if (!product.printifyImage?.id) { product.printifyImage = await uploadDesign(product.printFile, product.name); await product.save(); }
-    const blanks = await Blank.find({ _id: { $in: product.styles.map(s => s.blank) } });
-    for (const st of product.styles) {
-      const blank = blanks.find(x => String(x._id) === String(st.blank));
-      if (!blank) continue;
-      try {
-        const r = await syncStyle({ product, blank, imageId: product.printifyImage.id, existing: st.products || [], prices: st.prices || {}, colors: st.colors || [] });
-        st.products = r.products; st.mockups = r.mockups; st.syncedAt = new Date(); st.error = undefined;
-      } catch (e) { st.error = errText(e); }
-    }
-    product.markModified("styles");
-    await product.save();
-    const failed = product.styles.filter(s => s.error).length;
+    await sendToPrintify(product);
+    const failed = product.styles.filter(s => s.error || (s.versions || []).some(v => v.error)).length;
     res.redirect(`/admin/products/${product._id}/styles?saved=${failed ? "partial" : "sent"}`);
   } catch (e) {
     res.redirect(`/admin/products/${product._id}/styles?problem=${encodeURIComponent(errText(e))}`);
   }
 });
 
-// ---- Backfill: set up the shirts already on the site, using designs from her other Printify stores ----
-router.get("/backfill", async (req, res) => {
-  let plan = null, error = "";
-  if (!backfillJob.running) { try { plan = await backfillPlan(); } catch (e) { error = errText(e); } }
-  res.render("admin/backfill", { title: "Backfill shirts", plan, job: backfillJob, error, typeLabel });
+const slug = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "text";
+
+// Text colors: add one (optionally straight from a Printify design), or remove one
+router.post("/products/:id/text-colors", async (req, res) => {
+  const product = await Product.findById(req.params.id).catch(() => null);
+  if (!product) return res.redirect("/admin/products");
+  const b = req.body, back = p => res.redirect(`/admin/products/${product._id}/styles${p ? "?problem=" + encodeURIComponent(p) : "?saved=1"}#text-colors`);
+  try {
+    if (b.remove) {
+      const v = product.versions.find(x => x.key === b.remove);
+      if (!v) return back();
+      product.versions = product.versions.filter(x => x.key !== b.remove);
+      const gone = product.styles.flatMap(st => (st.versions || []).filter(x => x.key === b.remove).flatMap(x => x.products || []));
+      product.styles.forEach(st => { st.versions = (st.versions || []).filter(x => x.key !== b.remove); });
+      product.markModified("styles");
+      await product.save();
+      await deleteProducts(gone);
+      return back();
+    }
+    const name = String(b.name || "").trim().slice(0, 30);
+    if (!name) return back("Give the text color a name, like Yellow.");
+    // the first text color: the design she already has becomes "Original" so nothing is lost
+    if (!product.versions.length && (product.printFile || product.printifyImage?.id)) {
+      product.versions.push({ key: "original", name: "Original", hex: "#888888", printFile: product.printFile, printifyImage: product.printifyImage });
+      product.styles.forEach(st => { if ((st.products || []).length) st.versions = [{ key: "original", products: st.products, mockups: st.mockups, syncedAt: st.syncedAt }]; st.products = []; st.mockups = new Map(); });
+    }
+    let key = slug(name); while (product.versions.some(v => v.key === key)) key += "-2";
+    const v = { key, name, hex: /^#[0-9a-f]{6}$/i.test(b.hex || "") ? b.hex : "#888888" };
+    if (b.designId) await copyDesign(v, b.designId, product, !product.printFile && !product.versions.length);
+    product.versions.push(v);
+    product.markModified("styles");
+    await product.save();
+    back();
+  } catch (e) { back(errText(e)); }
 });
 
-router.get("/backfill/status", (req, res) => res.json(backfillJob));
-
-router.post("/backfill", (req, res) => {
-  const ids = asList(req.body.do).filter(id => /^[0-9a-f]{24}$/.test(id));
-  const items = ids.map(id => ({ productId: id, designId: String(req.body[`design_${id}`] || ""), keepPrice: req.body[`keep_${id}`] === "1" }))
-    .filter(it => it.designId);
-  try { if (items.length) startBackfill(items); res.redirect("/admin/backfill"); }
-  catch (e) { res.redirect("/admin/backfill"); }
+// The main design straight from a design already in Printify (her Etsy store etc.)
+router.post("/products/:id/design-from-printify", async (req, res) => {
+  const product = await Product.findById(req.params.id).catch(() => null);
+  if (!product) return res.redirect("/admin/products");
+  try {
+    if (!req.body.designId) throw new Error("Pick a design.");
+    await copyDesign(product, req.body.designId, product, true);
+    await product.save();
+    res.redirect(`/admin/products/${product._id}/styles?saved=1`);
+  } catch (e) { res.redirect(`/admin/products/${product._id}/styles?problem=${encodeURIComponent(errText(e))}`); }
 });
 
 // ---- Approvals: printed orders wait here as Printify drafts until Elisha sends or cancels them ----
@@ -327,7 +356,7 @@ router.get("/approvals", async (req, res) => {
   const products = await Product.find({ _id: { $in: ids } }, { styles: 1, images: 1 }).lean();
   const pic = l => {
     const p = products.find(x => String(x._id) === String(l.productId));
-    const fromStyle = (p?.styles || []).map(s => (s.mockups || {})[l.color]).find(Boolean);
+    const fromStyle = (p?.styles || []).map(s => ((l.version ? (s.versions || []).find(v => v.key === l.version)?.mockups : s.mockups) || {})[l.color]).find(Boolean);
     return fromStyle || p?.images?.[0] || "";
   };
   res.render("admin/approvals", { title: "Approvals", waiting, recent, pic, orderLabel, done: req.query.done || "", problem: req.query.problem || "" });

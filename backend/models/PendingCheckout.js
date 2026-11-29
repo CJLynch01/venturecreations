@@ -8,7 +8,7 @@ const pendingCheckoutSchema = new mongoose.Schema({
     _id: false,
     productId: { type: mongoose.Schema.Types.ObjectId, ref: "Product" },
     name: String, styleName: String, how: String,      // how: "printed", "vinyl" or "" (sold the old way)
-    color: String, size: String, quantity: Number, price: Number,
+    color: String, size: String, quantity: Number, price: Number, version: String, versionName: String,
     printifyProductId: String, variantId: Number,       // printed lines only
   }],
   createdAt: { type: Date, default: Date.now, expires: 60 * 60 * 24 * 14 },   // gone after two weeks

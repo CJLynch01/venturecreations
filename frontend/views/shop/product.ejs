@@ -28,7 +28,10 @@
         <select name="style" id="styleIn" class="style-select">
           <% offer.forEach(s => { %><option value="<%= s.key %>"><%= s.name %> · from $<%= lowest(s).toFixed(2) %></option><% }) %>
         </select></div>
-      <div class="field"><span class="lbl">Color: <span id="colorName"></span></span>
+      <input type="hidden" name="version" id="versionIn" value="">
+      <div class="field" id="versionField" hidden><span class="lbl">Text color: <span id="verLabel"></span></span>
+        <div class="swatches" data-pick="version" id="versionBox"></div></div>
+      <div class="field"><span class="lbl">Shirt color: <span id="colorName"></span></span>
         <div class="swatches" data-pick="color" id="swatchBox"></div></div>
       <div class="field"><span class="lbl">Size</span>
         <div class="sizes" data-pick="size" id="sizeBox"></div>
@@ -40,7 +43,7 @@
           <p class="muted" style="font-size:13px"><%= shop.SIZE_CHART.note %></p>
         </details>
       </div>
-      <script type="application/json" id="offerData"><%- JSON.stringify(offer.map(s => ({ key: s.key, name: s.name, how: s.how, vinylColor: s.vinylColor || '', colors: s.colors, sizes: s.sizes }))).replace(/</g, '\\u003c') %></script>
+      <script type="application/json" id="offerData"><%- JSON.stringify(offer.map(s => ({ key: s.key, name: s.name, how: s.how, vinylColor: s.vinylColor || '', colors: s.colors, sizes: s.sizes, versions: s.versions || null }))).replace(/</g, '\\u003c') %></script>
     <% } else if (product.colors && product.colors.length) { %>
       <div class="field"><span class="lbl">Color: <span id="colorName"><%= product.colors[0] %></span></span>
         <input type="hidden" name="color" id="colorIn" value="<%= product.colors[0] %>">
@@ -91,6 +94,19 @@
   const firstPhoto = $('mainImg') ? $('mainImg').src : '';
   const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
   let st = styles[0];
+  // Designs with text colors: the shirt colors (and their pictures) come from the chosen text color
+  const ver = () => st.versions ? (st.versions.find(v => v.key === $('versionIn').value) || st.versions[0]) : null;
+  const palette = () => ver() ? ver().colors : st.colors;
+  function versions() {
+    const vs = st.versions;
+    $('versionField').hidden = !vs;
+    if (!vs) { $('versionIn').value = ''; return; }
+    const keep = vs.some(v => v.key === $('versionIn').value) ? $('versionIn').value : vs[0].key;
+    $('versionIn').value = keep;
+    $('verLabel').textContent = vs.find(v => v.key === keep).name;
+    $('versionBox').innerHTML = vs.map(v =>
+      `<button type="button" class="sw" style="background:${esc(v.hex)}" aria-label="${esc(v.name)} text" title="${esc(v.name)}" aria-pressed="${v.key === keep}" data-v="${esc(v.key)}"></button>`).join('');
+  }
 
   function price() {
     const size = $('sizeIn').value, s = st.sizes.find(x => x.size === size);
@@ -99,7 +115,7 @@
     $('priceEl').textContent = (all.some(p => p !== lo) ? 'From ' : '') + money(lo);
   }
   function sizes() {
-    const c = st.colors.find(x => x.name === $('colorIn').value) || st.colors[0];
+    const c = palette().find(x => x.name === $('colorIn').value) || palette()[0];
     const cur = $('sizeIn').value;
     $('sizeBox').innerHTML = st.sizes.map(s => {
       const ok = c.sizes.includes(s.size);
@@ -109,13 +125,14 @@
     price();
   }
   function photo() {
-    const c = st.colors.find(x => x.name === $('colorIn').value);
+    const c = palette().find(x => x.name === $('colorIn').value);
     if ($('mainImg')) $('mainImg').src = (c && c.photo) || firstPhoto;
   }
   function colors() {
-    const keep = st.colors.some(c => c.name === $('colorIn').value) ? $('colorIn').value : st.colors[0].name;
+    const pal = palette();
+    const keep = pal.some(c => c.name === $('colorIn').value) ? $('colorIn').value : pal[0].name;
     $('colorIn').value = keep; $('colorName').textContent = keep;
-    $('swatchBox').innerHTML = st.colors.map(c =>
+    $('swatchBox').innerHTML = pal.map(c =>
       `<button type="button" class="sw" style="background:${esc(c.hex)}" aria-label="${esc(c.name)}" title="${esc(c.name)}" aria-pressed="${c.name === keep}" data-v="${esc(c.name)}"></button>`).join('');
     sizes();
   }
@@ -126,11 +143,12 @@
   }
   $('styleIn').addEventListener('change', () => {
     st = styles.find(s => s.key === $('styleIn').value) || styles[0];
-    colors(); photo(); how();
+    versions(); colors(); photo(); how();
   });
+  $('versionIn').addEventListener('change', () => { $('verLabel').textContent = ver() ? ver().name : ''; colors(); photo(); });
   $('colorIn').addEventListener('change', () => { sizes(); photo(); });
   $('sizeIn').addEventListener('change', price);
-  colors(); how();
+  versions(); colors(); how();
 })();
 </script>
 <% } %>

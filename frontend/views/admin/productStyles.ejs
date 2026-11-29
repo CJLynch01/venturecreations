@@ -6,7 +6,12 @@
   const firstArea = areas[[...chosen][0]] || areas[blanks[0] && blanks[0]._id] || { width: 3600, height: 4800 };
   const fromPrice = b => { const v = Object.entries(b.prices || {}).filter(([s]) => (b.sizes || []).includes(s)).map(([, c]) => c); return v.length ? Math.min(...v) : null; };
   const vy = product.vinyl || {};
-  const mockupList = st => Object.entries((st && st.mockups) || {}).slice(0, 8);
+  // mockups to show under a style: its own, or (with text colors) a few from each text color
+  const mockupList = st => {
+    if (!st) return [];
+    if ((product.versions || []).length) return (st.versions || []).flatMap(sv => { const v = product.versions.find(x => x.key === sv.key); return Object.entries(sv.mockups || {}).slice(0, 3).map(([c, src]) => [`${c} · ${v ? v.name : sv.key} text`, src]); }).slice(0, 12);
+    return Object.entries(st.mockups || {}).slice(0, 8);
+  };
   const costOf = b => { const c = {}; (b.variants || []).forEach(v => { if (!v.cost || ((b.colors || []).length && !b.colors.includes(v.color))) return; c[v.size] = Math.max(c[v.size] || 0, v.cost); }); return c; };
   const sizeOrder = ['XS','S','M','L','XL','2XL','3XL','4XL','5XL'];
   const sortS = a => [...a].sort((x, y) => (sizeOrder.indexOf(x) + 1 || 99) - (sizeOrder.indexOf(y) + 1 || 99));
@@ -42,6 +47,13 @@
   .ps-vc input{position:absolute;opacity:0;pointer-events:none}
   .ps-field{display:grid;gap:4px;font-size:14px;max-width:320px}
   .ps-field input{padding:10px 12px;border:1px solid var(--line);font:inherit}
+  .ps-ver{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1.4fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+  .ps-ver input[type=color]{width:44px;height:40px;border:1px solid var(--line);padding:2px;background:var(--card)}
+  .ps-ver input:not([type]),.ps-ver select{padding:9px 10px;border:1px solid var(--line);font:inherit;font-size:14px;min-width:0;width:100%;box-sizing:border-box}
+  .ps-vdrop{display:flex;gap:8px;align-items:center;border:1.5px dashed var(--line);padding:6px 10px;cursor:pointer;font-size:13px;min-height:40px;background:var(--card)}
+  .ps-vdrop.over{border-color:var(--ink)}
+  .ps-vdrop img{height:34px;width:34px;object-fit:contain;background:repeating-conic-gradient(#e6e7ec 0 25%,#fff 0 50%) 0 0/10px 10px}
+  @media (max-width:700px){.ps-ver{grid-template-columns:44px 1fr}.ps-ver>:nth-child(n+3){grid-column:1/-1}}
   .ps-prices summary{cursor:pointer;padding:6px 0}
   .ps-ptable{border-collapse:collapse;font-size:14px}
   .ps-ptable th,.ps-ptable td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}
@@ -64,25 +76,58 @@
   <form id="ps-form" method="POST" action="/admin/products/<%= product._id %>/styles" style="display:grid;gap:18px">
     <input type="hidden" name="x" id="ps-x" value="<%= pl.x %>"><input type="hidden" name="y" id="ps-y" value="<%= pl.y %>"><input type="hidden" name="scale" id="ps-scale" value="<%= pl.scale %>">
 
+    <% const vers = product.versions || []; const previewFile = vers.length ? (vers.find(v => v.printFile) || {}).printFile : product.printFile; %>
     <div class="card" style="display:grid;gap:14px">
       <h2 style="margin:0">Print file</h2>
       <div class="ps-grid">
         <div style="display:grid;gap:8px">
+          <% if (vers.length) { %>
+            <p class="muted" style="margin:0">This design comes in <%= vers.length %> text colors; each one's file is under <a href="#text-colors">Text colors</a>. The spot and size you set here are used for all of them.</p>
+            <img id="ps-file" alt="" hidden><input type="file" id="ps-input" hidden><span id="ps-drop" hidden></span>
+          <% } else { %>
           <label class="ps-drop" id="ps-drop" tabindex="0">
             <% if (product.printFile) { %><img id="ps-file" src="<%= product.printFile %>" alt="Current print file"><% } else { %><img id="ps-file" alt="" hidden><% } %>
             <span id="ps-drop-text"><b><%= product.printFile ? 'Drop a new file here to replace it' : 'Drop the design file here' %></b><br><span class="muted" style="font-size:13px">or tap to choose. PNG with a see-through background works best, about 4500 × 5400 pixels.</span></span>
             <input type="file" id="ps-input" accept="image/png,image/jpeg" hidden>
           </label>
+          <% if (designs.length) { %>
+            <div style="display:grid;gap:6px"><span style="font-size:14px">…or copy a design that's already in Printify:</span>
+              <div style="display:flex;gap:8px;flex-wrap:wrap"><select name="designId" form="ps-copy-form" style="flex:1;min-width:0;padding:8px;border:1px solid var(--line);font:inherit;font-size:13px" aria-label="Design in Printify"><option value="">Pick a design…</option><% designs.forEach(d => { %><option value="<%= d.id %>"><%= d.title %> (<%= d.shop %>)</option><% }) %></select>
+                <button class="btn ghost" type="submit" form="ps-copy-form" style="padding:8px 12px">Copy it</button></div></div>
+          <% } %>
+          <% } %>
           <span id="ps-up" class="muted" role="status" style="font-size:13px"></span>
         </div>
         <div style="display:grid;gap:10px">
           <div class="ps-area" id="ps-area" style="aspect-ratio:<%= firstArea.width %>/<%= firstArea.height %>"><span class="lbl">Front print area</span>
-            <img id="ps-design" alt="" src="<%= product.printFile || '' %>" <%= product.printFile ? '' : 'hidden' %> draggable="false"></div>
+            <img id="ps-design" alt="" src="<%= previewFile || '' %>" <%= previewFile ? '' : 'hidden' %> draggable="false"></div>
           <label style="display:grid;gap:4px;font-size:14px;max-width:360px;margin:0 auto;width:100%">Size <input type="range" id="ps-size" min="10" max="100" value="<%= Math.round(pl.scale * 100) %>"></label>
           <div class="ps-presets"><button type="button" data-p="center">Center chest</button><button type="button" data-p="high">Higher</button><button type="button" data-p="full">Full front</button><button type="button" data-p="pocket">Left chest</button></div>
           <p class="muted" style="margin:0;font-size:12px;text-align:center">Drag the design to move it. The same spot is used on every style; kids sizes shrink it to fit.</p>
         </div>
       </div>
+    </div>
+
+    <div class="card" id="text-colors" style="display:grid;gap:12px;scroll-margin-top:120px">
+      <h2 style="margin:0">Text colors <span class="muted" style="font-size:15px">(optional)</span></h2>
+      <p class="muted" style="margin:0;font-size:14px">For a design that comes in different lettering colors (P-Day in yellow, pink, green…). Each text color has its own print file, and customers pick one. Leave this empty for a design with one look.</p>
+      <% vers.forEach(v => { %>
+        <div class="ps-ver">
+          <input type="color" name="vhex_<%= v.key %>" value="<%= v.hex || '#888888' %>" aria-label="Swatch for <%= v.name %>">
+          <input name="vname_<%= v.key %>" value="<%= v.name %>" maxlength="30" aria-label="Text color name">
+          <label class="ps-vdrop" data-version="<%= v.key %>" tabindex="0">
+            <img src="<%= v.printFile || '' %>" alt="" <%= v.printFile ? '' : 'hidden' %>><span><%= v.printFile ? 'Replace file' : 'Drop its print file' %></span>
+            <input type="file" accept="image/png,image/jpeg" hidden></label>
+          <button class="btn ghost" type="submit" form="ps-tc-form" name="remove" value="<%= v.key %>" style="padding:8px 12px" data-confirm="Remove <%= v.name %>? Its Printify products are deleted.">Remove</button>
+        </div>
+      <% }) %>
+      <div class="ps-ver ps-ver-add">
+        <input type="color" name="hex" form="ps-tc-form" value="#e0a526" aria-label="Swatch for the new text color">
+        <input name="name" form="ps-tc-form" maxlength="30" placeholder="New text color, e.g. Pink" aria-label="New text color name">
+        <select name="designId" form="ps-tc-form" aria-label="Copy its file from Printify"><option value="">add its file after</option><% designs.forEach(d => { %><option value="<%= d.id %>">copy from: <%= d.title %> (<%= d.shop %>)</option><% }) %></select>
+        <button class="btn ghost" type="submit" form="ps-tc-form" style="padding:8px 12px">Add text color</button>
+      </div>
+      <% if (!vers.length && (product.printFile || (product.printifyImage && product.printifyImage.id))) { %><p class="muted" style="margin:0;font-size:12px">Adding the first one keeps the current design as "Original", so nothing is lost.</p><% } %>
     </div>
 
     <div class="card" style="display:grid;gap:12px">
@@ -141,6 +186,8 @@
       <span class="muted" style="font-size:13px">Sending makes or updates the shirt in Printify. It isn't for sale on the site until the shop page is connected.</span>
     </div>
   </form>
+  <form id="ps-tc-form" method="POST" action="/admin/products/<%= product._id %>/text-colors"></form>
+  <form id="ps-copy-form" method="POST" action="/admin/products/<%= product._id %>/design-from-printify"></form>
 </div></section>
 <script>
 (() => {
@@ -194,6 +241,29 @@
     const k = price - cost - (Math.round(price * 0.029) + 30); cell.textContent = money(k); cell.classList.toggle('ps-low', k < 500);
   });
   document.addEventListener('input', e => { if (e.target.closest('.ps-ptable')) keep(); }); keep();
+
+  // each text color's own print file: drop or tap, uploaded right away
+  document.querySelectorAll('.ps-vdrop').forEach(box => {
+    const input = box.querySelector('input[type=file]'), img = box.querySelector('img'), label = box.querySelector('span');
+    const send = async file => {
+      if (!file) return;
+      if (!/image\/(png|jpeg)/.test(file.type)) { label.textContent = 'Use a PNG or JPG.'; return; }
+      label.textContent = 'Uploading…';
+      const fd = new FormData(); fd.append('file', file);
+      try {
+        const r = await fetch(location.pathname.replace(/\/styles$/, '/print-file') + '?version=' + encodeURIComponent(box.dataset.version), { method: 'POST', body: fd });
+        const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Upload failed.');
+        img.src = j.url; img.hidden = false; label.textContent = 'Saved · replace';
+        const prev = document.getElementById('ps-design'); if (prev && prev.hidden) { prev.src = j.url; prev.hidden = false; }
+      } catch (e) { label.textContent = e.message; }
+    };
+    box.addEventListener('dragover', e => { e.preventDefault(); box.classList.add('over'); });
+    box.addEventListener('dragleave', () => box.classList.remove('over'));
+    box.addEventListener('drop', e => { e.preventDefault(); box.classList.remove('over'); send(e.dataTransfer.files[0]); });
+    box.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+    input.addEventListener('change', () => send(input.files[0]));
+  });
+  document.querySelectorAll('[data-confirm]').forEach(b => b.addEventListener('click', e => { if (!window.confirm(b.dataset.confirm)) e.preventDefault(); }));
 
   // per-design colors: All / None and the "N of M" count
   document.querySelectorAll('.ps-colors').forEach(box => {

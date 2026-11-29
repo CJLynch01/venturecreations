@@ -25,9 +25,21 @@ const productSchema = new mongoose.Schema({
   printFile: String,                                  // the design file sent to the printer (PNG, ideally transparent)
   printifyImage: { id: String, src: String },          // that file once uploaded to Printify
   placement: { x: { type: Number, default: 0.5 }, y: { type: Number, default: 0.4 }, scale: { type: Number, default: 0.8 } },  // Printify's front print area: center x/y 0-1, scale = share of its width
+  // Text colors: the same design in different lettering colors (P-Day in yellow, pink...), each its own print file.
+  // Empty = one design (printFile / printifyImage above). Placement is shared.
+  versions: [{
+    _id: false,
+    key: String,                                       // short id, e.g. "yellow"
+    name: String,                                      // what customers see: "Yellow"
+    hex: String,                                       // swatch
+    printFile: String,
+    printifyImage: { id: String, src: String },
+  }],
   styles: [{
     _id: false,
     blank: { type: mongoose.Schema.Types.ObjectId, ref: 'Blank' },
+    // with text colors: each version's own Printify products and mockups
+    versions: [{ _id: false, key: String, products: [{ _id: false, id: String, variantIds: [Number] }], mockups: { type: Map, of: String, default: {} }, syncedAt: Date, error: String }],
     products: [{ _id: false, id: String, variantIds: [Number] }],   // Printify allows 100 variants per product, so big blanks use several
     mockups: { type: Map, of: String, default: {} },               // color -> Printify mockup picture
     prices: { type: Map, of: Number, default: {} },                // this design's own price per size (cents); empty = the blank's price

@@ -49,7 +49,7 @@
         <div>
           <% (p.lines || []).forEach(l => { %>
             <div class="ap-line"><img src="<%= pic(l) %>" alt="" loading="lazy">
-              <span><b><%= l.quantity %> × <%= l.name %></b><small><%= [l.styleName, l.color, l.size].filter(Boolean).join(' · ') %></small></span></div>
+              <span><b><%= l.quantity %> × <%= l.name %></b><small><%= [l.styleName, l.versionName && ('Text: ' + l.versionName), l.color, l.size].filter(Boolean).join(' · ') %></small></span></div>
           <% }) %>
           <% if (o.hasVinyl) { %><p class="muted" style="font-size:13px;margin:8px 0 0">This order also has vinyl shirts for you to make. They're in your Orders list.</p><% } %>
         </div>
