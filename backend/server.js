@@ -31,6 +31,7 @@ import { withSlugs, siteUrl, absolute, productPath, productSummary, productJsonL
 // Routes
 import productRoutes from "./routes/productRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
+import printifyRoutes from "./routes/printifyRoutes.js";
 import cartRoutes from "./routes/cartRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
 import customerRoutes from "./routes/customerRoutes.js";
@@ -132,6 +133,7 @@ app.set("views", path.join(__dirname, "../frontend/views"));
 app.use("/auth", authRoutes);
 app.use("/api/products", productRoutes);
 app.use("/admin", adminRoutes);
+app.use("/admin", printifyRoutes);
 app.use("/cart", cartLimiter, cartRoutes);
 app.use("/customer", customerRoutes);
 app.use("/checkout", checkoutLimiter, checkoutRoutes);

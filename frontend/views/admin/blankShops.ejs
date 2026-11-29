@@ -1,0 +1,89 @@
+<%- include('../partials/v2/head') %>
+<%
+  const money = c => c == null || !isFinite(c) ? '—' : '$' + (c / 100).toFixed(2);
+  const us = rows.filter(r => r.country === 'US');
+  const others = rows.filter(r => r.country !== 'US');
+%>
+<style>
+  .bs-head{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+  .bs-head img{width:120px;height:120px;object-fit:cover;background:#eef0f4;border:1px solid var(--line)}
+  .bs-table td,.bs-table th{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+  .bs-table td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .bs-best{background:#e5f2ee}
+  .bs-best .bs-price::after{content:" ★ lowest";color:var(--green);font-weight:700;font-size:12px}
+  .bs-table .btn{padding:9px 14px}
+  .bs-err{color:#b3261e;font-size:12px}
+</style>
+<section class="page gut"><div style="max-width:1100px;margin:0 auto;display:grid;gap:18px">
+  <div><a href="/admin/blanks/add<%= type ? '?type=' + type : '' %>" style="font-size:14px">← Back to the catalog</a></div>
+  <div class="bs-head">
+    <% if (bp.image) { %><img src="<%= bp.image %>" alt=""><% } %>
+    <div><h1 style="font-size:clamp(26px,3.5vw,38px);margin:0"><%= bp.title %></h1><p class="muted" style="margin:4px 0 0"><%= bp.brand %> <%= bp.model %></p></div>
+  </div>
+
+  <div class="card" style="display:grid;gap:12px">
+    <h2 style="margin:0">Pick a print shop</h2>
+    <p class="muted" style="margin:0">These are the shops that print this one. <b>Check prices</b> asks Printify what each US shop charges (it takes a few seconds per shop; nothing is left behind in Printify).</p>
+    <label style="display:flex;gap:10px;align-items:center">What kind is it?
+      <select id="bs-type" style="padding:8px 10px;border:1px solid var(--line);font:inherit">
+        <% TYPES.forEach(t => { %><option value="<%= t.key %>" <%= (type || 'tee') === t.key ? 'selected' : '' %>><%= t.label %></option><% }) %>
+        <option value="other">Other</option>
+      </select></label>
+    <div><button class="btn" id="bs-check" type="button" <%= website ? '' : 'disabled' %>>Check prices</button>
+      <% if (!website) { %><span class="muted" style="font-size:13px">&nbsp;Pick the website store on the <a href="/admin/printify">Printify page</a> first.</span><% } %>
+      <span id="bs-status" class="muted" style="font-size:13px" role="status"></span></div>
+    <div class="tablewrap"><table class="bs-table">
+      <thead><tr><th>Print shop</th><th>Shirt from</th><th>Shipping (1st / extra)</th><th>Print time</th><th>Colors</th><th>Sizes</th><th></th></tr></thead>
+      <tbody>
+      <% us.concat(others).forEach(r => { %>
+        <tr data-shop="<%= r.id %>" data-us="<%= r.country === 'US' ? 1 : 0 %>">
+          <td><b><%= r.title %></b><br><span class="muted" style="font-size:12px"><%= [r.region, r.country].filter(Boolean).join(', ') || '—' %></span></td>
+          <td class="n bs-price">—</td>
+          <td class="n"><%= r.shipping ? money(r.shipping.first) + ' / ' + money(r.shipping.additional) : '—' %></td>
+          <td class="n"><%= r.days != null ? r.days + ' days' : '—' %></td>
+          <td class="n"><%= r.colors %></td>
+          <td style="font-size:13px"><%= r.sizes.length ? r.sizes[0] + '–' + r.sizes[r.sizes.length - 1] : '—' %></td>
+          <td><form action="/admin/blanks/add/<%= bp.id %>" method="POST" class="bs-use"><input type="hidden" name="providerId" value="<%= r.id %>"><input type="hidden" name="type" value="<%= type || 'tee' %>"><button class="btn ghost" type="submit">Use this shop</button></form></td>
+        </tr>
+      <% }) %>
+      </tbody></table></div>
+    <% if (!rows.length) { %><p class="muted">No print shops make this one right now.</p><% } %>
+  </div>
+</div></section>
+<script>
+(() => {
+  const type = document.getElementById('bs-type');
+  type.addEventListener('change', () => document.querySelectorAll('.bs-use input[name=type]').forEach(i => i.value = type.value));
+  document.querySelectorAll('.bs-use').forEach(f => f.addEventListener('submit', () => { const b = f.querySelector('button'); b.disabled = true; b.textContent = 'Setting up…'; }));
+
+  const btn = document.getElementById('bs-check'), status = document.getElementById('bs-status');
+  const money = c => '$' + (c / 100).toFixed(2);
+  btn && btn.addEventListener('click', async () => {
+    const rows = [...document.querySelectorAll('tr[data-us="1"]')].slice(0, 10);
+    if (!rows.length) { status.textContent = ' No US shops to check.'; return; }
+    btn.disabled = true; status.textContent = ` Checking ${rows.length} shop${rows.length > 1 ? 's' : ''}…`;
+    try {
+      const body = new URLSearchParams(); rows.forEach(r => body.append('ids', r.dataset.shop));
+      const res = await fetch(location.pathname + '/prices', { method: 'POST', body });
+      if (!res.ok) throw new Error('The check failed (' + res.status + ').');
+      const out = await res.json();
+      let best = null;
+      rows.forEach(r => {
+        const o = out[r.dataset.shop], cell = r.querySelector('.bs-price');
+        if (!o) return;
+        if (o.error) { cell.innerHTML = '<span class="bs-err"></span>'; cell.firstChild.textContent = o.error; return; }
+        cell.textContent = money(o.from);
+        const sizes = document.createElement('div'); sizes.className = 'muted'; sizes.style.cssText = 'font-size:11px;white-space:normal;max-width:180px';
+        sizes.textContent = Object.entries(o.bySize).map(([s, c]) => s + ' ' + money(c)).join(' · ');
+        cell.appendChild(sizes);
+        if (!best || o.from < best.from) best = { r, from: o.from };
+      });
+      document.querySelectorAll('.bs-best').forEach(x => x.classList.remove('bs-best'));
+      if (best) best.r.classList.add('bs-best');
+      status.textContent = ' Done.';
+    } catch (e) { status.textContent = ' ' + e.message; }
+    btn.disabled = false;
+  });
+})();
+</script>
+<%- include('../partials/v2/foot') %>

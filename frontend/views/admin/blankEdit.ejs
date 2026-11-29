@@ -1,0 +1,130 @@
+<%- include('../partials/v2/head') %>
+<%
+  const money = c => c == null ? '—' : '$' + (c / 100).toFixed(2);
+  const prices = blank.prices || {};
+  const hexOf = t => (blank.allColors.find(c => c.title === t) || {}).hex || '';
+%>
+<style>
+  .be-head{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+  .be-head img{width:110px;height:110px;object-fit:cover;background:#eef0f4;border:1px solid var(--line)}
+  .be-sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+  .be-sw label{display:flex;gap:8px;align-items:center;border:1px solid var(--line);padding:8px;cursor:pointer;font-size:13px;line-height:1.2;user-select:none;background:var(--card)}
+  .be-sw input{position:absolute;opacity:0;pointer-events:none}
+  .be-sw i{flex:none;width:26px;height:26px;border:1px solid #0003;border-radius:50%}
+  .be-sw label:has(input:checked){border:2px solid var(--ink);padding:7px;font-weight:700}
+  .be-sw label:has(input:focus-visible){outline:2px solid var(--brand)}
+  .be-sizes{display:flex;flex-wrap:wrap;gap:8px}
+  .be-sizes label{border:1px solid var(--line);padding:8px 14px;cursor:pointer;background:var(--card);font-weight:600}
+  .be-sizes input{position:absolute;opacity:0;pointer-events:none}
+  .be-sizes label:has(input:checked){background:var(--ink);color:#fff;border-color:var(--ink)}
+  .be-prices td,.be-prices th{padding:8px;border-bottom:1px solid var(--line);text-align:right}
+  .be-prices td:first-child,.be-prices th:first-child{text-align:left}
+  .be-prices input{width:90px;padding:8px;border:1px solid var(--line);font:inherit;text-align:right}
+  .be-prices tr.off{opacity:.4}
+  .be-low{color:#b3261e;font-weight:700}
+  .be-bar{position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:12px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center;z-index:5}
+  .be-field{display:grid;gap:4px;font-size:14px}
+  .be-field input,.be-field select{padding:10px 12px;border:1px solid var(--line);font:inherit}
+</style>
+<section class="page gut"><div style="max-width:1000px;margin:0 auto;display:grid;gap:18px">
+  <div><a href="/admin/blanks" style="font-size:14px">← Blanks</a></div>
+  <% if (isNew) { %><p class="pf-ok" role="status">Added. Now tap the colors you want to sell and check the prices, then Save.</p><% } %>
+  <% if (saved) { %><p class="pf-ok" role="status">Saved.</p><% } %>
+  <% if (refreshed) { %><p class="pf-ok" role="status">Costs updated from Printify.</p><% } %>
+  <% if (costError) { %><p class="card" style="border-left:3px solid #b3261e;margin:0">Couldn't check costs: <%= costError %></p><% } %>
+
+  <div class="be-head">
+    <% if (blank.image) { %><img src="<%= blank.image %>" alt=""><% } %>
+    <div><h1 style="font-size:clamp(26px,3.5vw,38px);margin:0"><%= blank.name %></h1>
+      <p class="muted" style="margin:4px 0 0"><%= blank.blueprintTitle %> · <%= blank.brand %> <%= blank.model %><br>
+        Printed by <b><%= blank.providerTitle %></b><%= blank.productionDays ? ` · about ${blank.productionDays} days to print` : '' %><%= blank.shipping && blank.shipping.first != null ? ` · US shipping ${money(blank.shipping.first)} first, ${money(blank.shipping.additional)} each extra` : '' %></p></div>
+  </div>
+
+  <form id="be-form" action="/admin/blanks/<%= blank._id %>" method="POST" style="display:grid;gap:18px">
+    <div class="card" style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+      <label class="be-field">Name customers see<input name="name" value="<%= blank.name %>" maxlength="80" required></label>
+      <label class="be-field">Kind
+        <select name="type"><% TYPES.forEach(t => { %><option value="<%= t.key %>" <%= blank.type === t.key ? 'selected' : '' %>><%= t.label %></option><% }) %><option value="other" <%= blank.type === 'other' ? 'selected' : '' %>>Other</option></select></label>
+      <label style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="active" value="1" <%= blank.active ? 'checked' : '' %>> Show in the shop</label>
+    </div>
+
+    <div class="card" style="display:grid;gap:12px">
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+        <h2 style="margin:0">Colors <span class="muted" style="font-size:15px" id="be-ccount"></span></h2>
+        <span><button class="btn ghost" type="button" data-all="colors" style="padding:8px 12px">All</button> <button class="btn ghost" type="button" data-none="colors" style="padding:8px 12px">None</button></span>
+      </div>
+      <p class="muted" style="margin:0">Tap to turn a color on or off.<%= blank.allColors.some(c => !c.hex) ? ' Some swatches fill in after the next cost check.' : '' %></p>
+      <div class="be-sw">
+        <% blank.allColors.forEach(c => { %>
+          <label><input type="checkbox" name="colors" value="<%= c.title %>" <%= blank.colors.includes(c.title) ? 'checked' : '' %>><i style="background:<%= c.hex || 'repeating-linear-gradient(45deg,#eee 0 4px,#ddd 4px 8px)' %>"></i><%= c.title %></label>
+        <% }) %>
+      </div>
+    </div>
+
+    <div class="card" style="display:grid;gap:12px">
+      <h2 style="margin:0">Sizes and prices</h2>
+      <div class="be-sizes">
+        <% sizes.forEach(s => { %><label><input type="checkbox" name="sizes" value="<%= s %>" <%= blank.sizes.includes(s) ? 'checked' : '' %>><%= s %></label><% }) %>
+      </div>
+      <div class="tablewrap"><table class="be-prices">
+        <thead><tr><th>Size</th><th>Printify cost</th><th>Your price</th><th>Profit</th></tr></thead>
+        <tbody>
+        <% sizes.forEach(s => { %>
+          <tr data-size="<%= s %>" data-cost="<%= cost[s] || '' %>">
+            <td><b><%= s %></b></td>
+            <td class="tabnum"><%= money(cost[s]) %></td>
+            <td>$<input name="price_<%= s %>" inputmode="decimal" value="<%= prices[s] ? (prices[s] / 100).toFixed(2) : '' %>" aria-label="Price for <%= s %>"></td>
+            <td class="tabnum be-profit">—</td>
+          </tr>
+        <% }) %>
+        </tbody></table></div>
+      <p class="muted" style="margin:0;font-size:13px">Profit is your price minus what Printify charges for the shirt. Shipping is separate.
+        <%= blank.costsAt ? `Costs checked ${new Date(blank.costsAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}.` : 'Costs not checked yet.' %>
+        <button class="btn ghost" type="button" id="be-suggest" style="padding:6px 10px;margin-left:6px">Fill empty prices (cost + $12)</button></p>
+    </div>
+
+    <div class="be-bar">
+      <button class="btn" type="submit">Save</button>
+      <button class="btn ghost" type="submit" formaction="/admin/blanks/<%= blank._id %>/costs">Save and check Printify costs</button>
+      <span style="flex:1"></span>
+      <button class="btn ghost" type="button" id="be-del">Remove this blank</button>
+      <button class="btn" type="submit" form="be-delete" id="be-del-sure" hidden>Yes, remove it</button>
+      <button class="btn ghost" type="button" id="be-del-keep" hidden>Keep</button>
+    </div>
+  </form>
+  <form id="be-delete" action="/admin/blanks/<%= blank._id %>/delete" method="POST"></form>
+</div></section>
+<script>
+(() => {
+  const f = document.getElementById('be-form');
+  const count = () => { const n = f.querySelectorAll('input[name=colors]:checked').length; document.getElementById('be-ccount').textContent = `(${n} on)`; };
+  f.querySelectorAll('[data-all]').forEach(b => b.addEventListener('click', () => { f.querySelectorAll(`input[name=${b.dataset.all}]`).forEach(i => i.checked = true); count(); }));
+  f.querySelectorAll('[data-none]').forEach(b => b.addEventListener('click', () => { f.querySelectorAll(`input[name=${b.dataset.none}]`).forEach(i => i.checked = false); count(); }));
+  f.addEventListener('change', count); count();
+
+  const rows = [...f.querySelectorAll('.be-prices tr[data-size]')];
+  const money = c => (c < 0 ? '-$' : '$') + Math.abs(c / 100).toFixed(2);
+  const update = () => rows.forEach(r => {
+    const on = f.querySelector(`input[name=sizes][value="${CSS.escape(r.dataset.size)}"]`).checked;
+    r.classList.toggle('off', !on);
+    const cost = +r.dataset.cost, price = Math.round(parseFloat(r.querySelector('input').value) * 100), cell = r.querySelector('.be-profit');
+    if (!cost || !price) { cell.textContent = '—'; cell.classList.remove('be-low'); return; }
+    cell.textContent = money(price - cost); cell.classList.toggle('be-low', price - cost < 500);
+  });
+  f.addEventListener('input', update); f.addEventListener('change', update); update();
+
+  document.getElementById('be-suggest').addEventListener('click', () => { rows.forEach(r => {
+    const i = r.querySelector('input'), cost = +r.dataset.cost;
+    if (!i.value && cost) i.value = ((Math.ceil((cost + 1200) / 100) * 100 - 1) / 100).toFixed(2);
+  }); update(); });
+
+  const del = document.getElementById('be-del'), sure = document.getElementById('be-del-sure'), keep = document.getElementById('be-del-keep');
+  const arm = on => { del.hidden = on; sure.hidden = !on; keep.hidden = !on; };
+  del.addEventListener('click', () => { arm(true); sure.focus(); }); keep.addEventListener('click', () => arm(false));
+
+  let dirty = false; f.addEventListener('input', () => dirty = true); f.addEventListener('change', () => dirty = true);
+  f.addEventListener('submit', () => dirty = false);
+  window.addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
+})();
+</script>
+<%- include('../partials/v2/foot') %>

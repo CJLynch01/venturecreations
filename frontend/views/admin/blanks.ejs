@@ -1,0 +1,37 @@
+<%- include('../partials/v2/head') %>
+<%
+  const money = c => c == null ? '' : '$' + (c / 100).toFixed(2);
+  const fromPrice = b => { const v = Object.entries(b.prices || {}).filter(([s]) => (b.sizes || []).includes(s)).map(([, c]) => c); return v.length ? Math.min(...v) : null; };
+%>
+<style>
+  .bk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+  .bk-card{display:grid;background:var(--card);border:1px solid var(--line);text-decoration:none;color:var(--ink)}
+  .bk-card:hover{border-color:var(--ink)}
+  .bk-card img{width:100%;aspect-ratio:1;object-fit:cover;background:#eef0f4}
+  .bk-card div{padding:12px 14px;display:grid;gap:2px}
+  .bk-card small{color:var(--muted);font-size:13px}
+  .bk-off{opacity:.55}
+  .bk-add{display:grid;place-items:center;min-height:220px;border:2px dashed var(--line);text-decoration:none;color:var(--ink);font-weight:700;letter-spacing:.1em;text-transform:uppercase;font-size:13px}
+  .bk-add:hover{border-color:var(--ink)}
+</style>
+<section class="page gut"><div style="max-width:1100px;margin:0 auto;display:grid;gap:18px">
+  <div><a href="/admin" style="font-size:14px">← Admin</a><h1 style="font-size:clamp(30px,4vw,44px)">Blanks</h1>
+    <p class="muted">The shirts your designs get printed on by Printify. Each one has its own colors, sizes and prices; a design can go on as many as you like.</p></div>
+  <% if (deleted) { %><p class="pf-ok" role="status">Blank removed.</p><% } %>
+  <% if (!enabled) { %><p class="card">Printify isn't connected yet (<a href="/admin/printify">Printify</a>).</p>
+  <% } else if (!website) { %><p class="card" style="margin:0">Pick the website's Printify store on the <a href="/admin/printify">Printify page</a> first. Prices are checked there, never in the Etsy store.</p><% } %>
+
+  <div class="bk-grid">
+    <% blanks.forEach(b => { %>
+      <a class="bk-card <%= b.active ? '' : 'bk-off' %>" href="/admin/blanks/<%= b._id %>">
+        <% if (b.image) { %><img src="<%= b.image %>" alt="" loading="lazy"><% } %>
+        <div><b><%= b.name %></b>
+          <small><%= typeLabel(b.type) %> · <%= b.providerTitle %></small>
+          <small><%= (b.colors || []).length %> colors · <%= (b.sizes || []).join(', ') %></small>
+          <small><%= fromPrice(b) != null ? 'from ' + money(fromPrice(b)) : 'no prices yet' %><%= b.active ? '' : ' · hidden' %></small></div>
+      </a>
+    <% }) %>
+    <a class="bk-add" href="/admin/blanks/add">+ Add a blank</a>
+  </div>
+</div></section>
+<%- include('../partials/v2/foot') %>

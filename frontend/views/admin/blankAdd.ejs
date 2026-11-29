@@ -1,0 +1,37 @@
+<%- include('../partials/v2/head') %>
+<style>
+  .ba-types{display:flex;flex-wrap:wrap;gap:8px}
+  .ba-type{border:1px solid var(--line);background:var(--card);padding:10px 16px;text-decoration:none;color:var(--ink);font-weight:600}
+  .ba-type.on,.ba-type:hover{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .ba-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px}
+  .ba-card{display:grid;background:var(--card);border:1px solid var(--line);text-decoration:none;color:var(--ink)}
+  .ba-card:hover{border-color:var(--ink)}
+  .ba-card img{width:100%;aspect-ratio:1;object-fit:cover;background:#eef0f4}
+  .ba-card div{padding:10px 12px;display:grid;gap:2px;font-size:14px}
+  .ba-card small{color:var(--muted);font-size:12px}
+  .ba-search{display:flex;gap:8px}
+  .ba-search input{flex:1;padding:12px 14px;border:1px solid var(--line);font:inherit}
+</style>
+<section class="page gut"><div style="max-width:1100px;margin:0 auto;display:grid;gap:18px">
+  <div><a href="/admin/blanks" style="font-size:14px">← Blanks</a><h1 style="font-size:clamp(30px,4vw,44px)">Add a blank</h1>
+    <p class="muted">Tap a kind of shirt, or search by brand or model (like "Bella 3001" or "Gildan 18000"). Then tap the one you want.</p></div>
+  <div class="ba-types">
+    <% TYPES.forEach(t => { %><a class="ba-type <%= type === t.key ? 'on' : '' %>" href="/admin/blanks/add?type=<%= t.key %>"><%= t.label %></a><% }) %>
+  </div>
+  <form class="ba-search" action="/admin/blanks/add" method="GET">
+    <% if (type) { %><input type="hidden" name="type" value="<%= type %>"><% } %>
+    <input name="q" value="<%= q %>" placeholder="Search brand or model…" aria-label="Search Printify's catalog">
+    <button class="btn" type="submit">Search</button>
+  </form>
+  <% if (error) { %><p class="card" style="border-left:3px solid #b3261e;margin:0"><%= error %></p><% } %>
+  <% if ((type || q) && !results.length && !error) { %><p class="muted">Nothing found. Try fewer words.</p><% } %>
+  <div class="ba-grid">
+    <% results.forEach(r => { %>
+      <a class="ba-card" href="/admin/blanks/add/<%= r.id %><%= type ? '?type=' + type : '' %>">
+        <% if (r.image) { %><img src="<%= r.image %>" alt="" loading="lazy"><% } %>
+        <div><b><%= r.title %></b><small><%= r.brand %> <%= r.model %></small></div>
+      </a>
+    <% }) %>
+  </div>
+</div></section>
+<%- include('../partials/v2/foot') %>

@@ -1,114 +1,204 @@
-// lib/printify.js - read-only Printify connection (step 1 of selling "Printed" shirts through Printify).
-// Uses PRINTIFY_TOKEN (a personal access token, set on Render). Nothing here creates, changes or orders anything.
-// Results are cached for 10 minutes so the admin page doesn't eat into Printify's rate limit.
+// lib/printify.js - talking to Printify (https://developers.printify.com). Uses PRINTIFY_TOKEN, set on Render.
+// Reading is cached (catalog for a day, the rest for 10 minutes) to stay well under Printify's rate limits.
+// The only thing that writes to Printify is checkCosts(): Printify's API has no prices in its catalog, so it makes a
+// throwaway draft product in the WEBSITE store, reads what Printify would charge, and deletes it straight away.
+import zlib from "zlib";
+import Setting from "../models/Setting.js";
 
 const API = "https://api.printify.com/v1";
-
-// The blanks we sell, matched in Printify's catalog by brand + model. The print shop we use for them.
-export const BLANKS = [
-  { key: "bella-3001", label: "Bella+Canvas 3001", brand: /bella/i, model: /\b3001\b/ },
-  { key: "cc-1717", label: "Comfort Colors 1717", brand: /comfort colors/i, model: /\b1717\b/ },
-];
-export const PROVIDER = /monster digital/i;
-
 export const printifyEnabled = () => Boolean(process.env.PRINTIFY_TOKEN);
 
 const cache = new Map();
-async function get(path, { ttl = 10 * 60 * 1000 } = {}) {
-  const hit = cache.get(path);
-  if (hit && Date.now() - hit.at < ttl) return hit.data;
+export const clearPrintifyCache = () => cache.clear();
+
+async function call(method, path, body) {
   const res = await fetch(API + path, {
-    headers: { Authorization: `Bearer ${process.env.PRINTIFY_TOKEN}`, "User-Agent": "VentureCreations-Site", Accept: "application/json" },
-    signal: AbortSignal.timeout(20000),
+    method,
+    headers: { Authorization: `Bearer ${process.env.PRINTIFY_TOKEN}`, "User-Agent": "VentureCreations-Site", Accept: "application/json",
+      ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(30000),
   });
   if (!res.ok) {
-    const text = (await res.text().catch(() => "")).slice(0, 200);
+    const text = (await res.text().catch(() => "")).slice(0, 300);
     const err = new Error(res.status === 401 ? "Printify didn't accept the token (expired or wrong?)."
-      : res.status === 403 ? "The token is missing a permission (scope) for this."
+      : res.status === 403 ? "The Printify token is missing a permission for this."
       : res.status === 429 ? "Printify says too many requests - try again in a minute."
       : `Printify answered ${res.status}. ${text}`);
     err.status = res.status;
     throw err;
   }
-  const data = await res.json();
+  const raw = await res.text();
+  return raw ? JSON.parse(raw) : null;
+}
+
+async function get(path, ttl = 10 * 60 * 1000) {
+  const hit = cache.get(path);
+  if (hit && Date.now() - hit.at < ttl) return hit.data;
+  const data = await call("GET", path);
   cache.set(path, { at: Date.now(), data });
   return data;
 }
+const DAY = 24 * 3600 * 1000;
 
-export const clearPrintifyCache = () => cache.clear();
+// ---- sizes ----
+const SIZE_ORDER = ["NB", "0-3M", "3-6M", "6-12M", "12M", "12-18M", "18M", "18-24M", "24M", "2T", "3T", "4T", "5T", "5/6T",
+  "XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL", "6XL"];
+export const sizeRank = s => { const i = SIZE_ORDER.indexOf(String(s).toUpperCase().replace(/\s+/g, "")); return i < 0 ? 50 : i; };
+export const sortSizes = list => [...list].sort((a, b) => sizeRank(a) - sizeRank(b) || String(a).localeCompare(String(b)));
 
-// Products in a shop (Printify pages these; 50 at a time is its max)
-async function shopProducts(shopId) {
-  const all = [];
-  for (let page = 1; page <= 10; page++) {
-    const r = await get(`/shops/${shopId}/products.json?limit=50&page=${page}`);
-    all.push(...(r.data || []));
-    if (!r.next_page_url || !(r.data || []).length) break;
-  }
-  return all;
+// ---- stores ----
+export async function shops() {
+  return (await get("/shops.json")).map(s => ({ id: s.id, title: s.title, channel: s.sales_channel }));
+}
+export const channelName = c => ({ etsy: "Etsy", shopify: "Shopify", custom_integration: "Website (API)", disconnected: "Not connected" })[c] || c || "Other";
+
+// The store the website uses. Never the Etsy one: products made there could end up listed on Etsy.
+export async function websiteShop() {
+  const id = (await Setting.findOne({ key: "printify.shopId" }).lean())?.value;
+  if (!id) return null;
+  const s = (await shops()).find(x => String(x.id) === String(id));
+  return s && s.channel !== "etsy" ? s : null;
+}
+export async function setWebsiteShop(id) {
+  const s = (await shops()).find(x => String(x.id) === String(id));
+  if (!s) throw new Error("That store isn't in your Printify account.");
+  if (s.channel === "etsy") throw new Error("That's the Etsy store - the website needs its own store so nothing lands on Etsy.");
+  await Setting.findOneAndUpdate({ key: "printify.shopId" }, { value: s.id, updatedAt: new Date() }, { upsert: true });
+  return s;
 }
 
-const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL"];
-const sizeRank = s => { const i = SIZE_ORDER.indexOf(String(s).toUpperCase()); return i < 0 ? 99 : i; };
+// ---- catalog ----
+export const TYPES = [
+  { key: "tee", label: "T-shirts", words: /\b(tee|t-shirt|t shirt)\b/i, not: /\b(kids?|youth|toddlers?|baby|infant|long sleeve|tank)\b/i },
+  { key: "sweatshirt", label: "Sweatshirts", words: /\b(sweatshirt|crewneck|crew neck)\b/i, not: /\b(kids?|youth|toddlers?|baby|infant)\b/i },
+  { key: "hoodie", label: "Hoodies", words: /\bhood(ie|ed)?\b/i, not: /\b(kids?|youth|toddlers?|baby|infant)\b/i },
+  { key: "longsleeve", label: "Long sleeve", words: /\blong sleeve\b/i, not: /\b(kids?|youth|toddlers?|baby|infant)\b/i },
+  { key: "kids", label: "Kids", words: /\b(kids?|youth)\b/i },
+  { key: "baby", label: "Baby & toddler", words: /\b(baby|toddlers?|infant|bodysuit|onesie)\b/i },
+  { key: "tank", label: "Tanks", words: /\btank\b/i, not: /\b(kids?|youth|toddlers?|baby|infant)\b/i },
+];
+export const typeLabel = k => TYPES.find(t => t.key === k)?.label || "Other";
 
-// Everything the admin Printify page shows. Each part fails on its own so one bad call doesn't blank the page.
-export async function printifyOverview() {
-  const out = { enabled: printifyEnabled(), shops: [], blanks: [], errors: [] };
-  if (!out.enabled) return out;
+export async function searchCatalog({ type, q } = {}) {
+  const all = await get("/catalog/blueprints.json", DAY);
+  const t = TYPES.find(x => x.key === type);
+  const words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
+  return all.filter(b => {
+    const text = `${b.title} ${b.brand} ${b.model}`;
+    if (t && (!t.words.test(text) || (t.not && t.not.test(text)))) return false;
+    return words.every(w => text.toLowerCase().includes(w));
+  }).slice(0, 90).map(b => ({ id: b.id, title: b.title, brand: b.brand, model: b.model, image: b.images?.[0] }));
+}
 
+export async function blueprint(id) {
+  const b = await get(`/catalog/blueprints/${Number(id)}.json`, DAY);
+  return { id: b.id, title: b.title, brand: b.brand, model: b.model, image: b.images?.[0], images: b.images || [] };
+}
+
+async function providerInfo(id) {
+  try { return await get(`/catalog/print_providers/${Number(id)}.json`, DAY); } catch { return null; }
+}
+
+async function variantsOf(bpId, ppId) {
+  return (await get(`/catalog/blueprints/${Number(bpId)}/print_providers/${Number(ppId)}/variants.json`, DAY)).variants || [];
+}
+
+async function usShipping(bpId, ppId) {
   try {
-    out.shops = (await get("/shops.json")).map(s => ({ id: s.id, title: s.title, channel: s.sales_channel }));
-  } catch (e) { out.errors.push(`Stores: ${e.message}`); return out; }
+    const s = await get(`/catalog/blueprints/${Number(bpId)}/print_providers/${Number(ppId)}/shipping.json`, DAY);
+    const us = (s.profiles || []).filter(p => (p.countries || []).includes("US"));
+    if (!us.length) return null;
+    return { first: Math.min(...us.map(p => p.first_item?.cost ?? Infinity)), additional: Math.min(...us.map(p => p.additional_items?.cost ?? Infinity)) };
+  } catch { return null; }
+}
 
-  // Costs per size come from products already in Printify (the catalog itself doesn't list costs)
-  const products = [];
-  for (const s of out.shops) {
-    try { products.push(...(await shopProducts(s.id)).map(p => ({ ...p, shopTitle: s.title }))); }
-    catch (e) { out.errors.push(`Products in ${s.title}: ${e.message}`); }
+// Every print shop that makes this blank: where it is, print time, US shipping, colors and sizes (US shops first)
+export async function compareShops(bpId) {
+  const list = await get(`/catalog/blueprints/${Number(bpId)}/print_providers.json`, DAY);
+  const rows = await Promise.all(list.map(async p => {
+    const [info, variants, ship] = await Promise.all([providerInfo(p.id), variantsOf(bpId, p.id).catch(() => []), usShipping(bpId, p.id)]);
+    const colors = new Set(variants.map(v => v.options?.color).filter(Boolean));
+    const sizes = sortSizes([...new Set(variants.map(v => v.options?.size).filter(Boolean))]);
+    return { id: p.id, title: p.title, country: info?.location?.country || "", region: info?.location?.region || "",
+      days: p.production_time?.average ?? null, shipping: ship, colors: colors.size, sizes, variants: variants.length,
+      front: variants.some(v => (v.placeholders || []).some(x => x.position === "front")) };
+  }));
+  return rows.filter(r => r.variants && r.front)
+    .sort((a, b) => (a.country === "US" ? 0 : 1) - (b.country === "US" ? 0 : 1) || (a.shipping?.first ?? 1e9) - (b.shipping?.first ?? 1e9));
+}
+
+// Colors and sizes one shop offers for a blank, plus each variant's id (needed later to make products)
+export async function shopOptions(bpId, ppId) {
+  const variants = await variantsOf(bpId, ppId);
+  return {
+    variants: variants.map(v => ({ id: v.id, color: v.options?.color || "", size: v.options?.size || "" })),
+    colors: [...new Set(variants.map(v => v.options?.color).filter(Boolean))].sort(),
+    sizes: sortSizes([...new Set(variants.map(v => v.options?.size).filter(Boolean))]),
+    shipping: await usShipping(bpId, ppId),
+  };
+}
+
+// ---- what Printify charges (throwaway draft) ----
+
+// A plain light-gray square PNG, made here so the site doesn't depend on any outside image
+function placeholderPng(size = 1200) {
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = buf => { let c = 0xffffffff; for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(size * 3, 0xd0)]);
+  const raw = Buffer.concat(Array.from({ length: size }, () => row));
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+}
+
+async function placeholderImageId() {
+  const saved = (await Setting.findOne({ key: "printify.placeholderImage" }).lean())?.value;
+  if (saved) return saved;
+  const up = await call("POST", "/uploads/images.json", { file_name: "vc-price-check.png", contents: placeholderPng().toString("base64") });
+  await Setting.findOneAndUpdate({ key: "printify.placeholderImage" }, { value: up.id, updatedAt: new Date() }, { upsert: true });
+  return up.id;
+}
+
+// Printify allows 100 variants per product, so check every size of as many colors as fit (wanted colors first)
+function pickVariants(variants, wantColors = []) {
+  const byColor = new Map();
+  variants.forEach(v => { if (!byColor.has(v.color)) byColor.set(v.color, []); byColor.get(v.color).push(v); });
+  const order = [...wantColors.filter(c => byColor.has(c)), ...[...byColor.keys()].filter(c => !wantColors.includes(c))];
+  const out = [];
+  for (const c of order) { const vs = byColor.get(c); if (out.length + vs.length > 100) continue; out.push(...vs); }
+  return out;
+}
+
+// Returns { costs: [{id, color, size, cost}], hex: {color: "#..."} }. Always deletes the draft, even if reading it fails.
+export async function checkCosts(bpId, ppId, wantColors = []) {
+  const shop = await websiteShop();
+  if (!shop) throw new Error("Pick the website store on the Printify page first (prices are checked there, never in the Etsy store).");
+  const opts = await shopOptions(bpId, ppId);
+  const picked = pickVariants(opts.variants, wantColors);
+  if (!picked.length) throw new Error("This shop has no shirts to check.");
+  const imageId = await placeholderImageId();
+  const draft = await call("POST", `/shops/${shop.id}/products.json`, {
+    title: "Price check - deleted automatically", description: "Temporary product the website uses to read prices.",
+    blueprint_id: Number(bpId), print_provider_id: Number(ppId),
+    variants: picked.map(v => ({ id: v.id, price: 9999, is_enabled: true })),
+    print_areas: [{ variant_ids: picked.map(v => v.id), placeholders: [{ position: "front", images: [{ id: imageId, x: 0.5, y: 0.5, scale: 0.5, angle: 0 }] }] }],
+  });
+  try {
+    const p = await call("GET", `/shops/${shop.id}/products/${draft.id}.json`);
+    const hex = {};
+    (p.options || []).filter(o => o.type === "color").forEach(o => (o.values || []).forEach(v => { if (v.colors?.[0]) hex[v.title] = v.colors[0]; }));
+    const meta = new Map(opts.variants.map(v => [v.id, v]));
+    const costs = (p.variants || []).filter(v => meta.has(v.id) && v.cost).map(v => ({ ...meta.get(v.id), cost: v.cost }));
+    return { costs, hex };
+  } finally {
+    await call("DELETE", `/shops/${shop.id}/products/${draft.id}.json`).catch(e => console.error("Couldn't delete Printify price-check draft", draft.id, e.message));
   }
+}
 
-  let catalog = [];
-  try { catalog = await get("/catalog/blueprints.json", { ttl: 24 * 3600 * 1000 }); }
-  catch (e) { out.errors.push(`Catalog: ${e.message}`); }
-
-  for (const b of BLANKS) {
-    const bp = catalog.find(x => b.brand.test(x.brand || "") && b.model.test(x.model || ""));
-    const blank = { ...b, found: Boolean(bp), blueprintId: bp?.id, title: bp?.title, provider: null, colors: [], sizes: [], costs: [], shipping: null, products: 0 };
-    out.blanks.push(blank);
-    if (!bp) continue;
-    try {
-      const providers = await get(`/catalog/blueprints/${bp.id}/print_providers.json`);
-      const pp = providers.find(p => PROVIDER.test(p.title || ""));
-      if (!pp) { blank.providerNames = providers.map(p => p.title); continue; }
-      blank.provider = { id: pp.id, title: pp.title };
-
-      const v = await get(`/catalog/blueprints/${bp.id}/print_providers/${pp.id}/variants.json`);
-      const variants = v.variants || [];
-      blank.colors = [...new Set(variants.map(x => x.options?.color).filter(Boolean))].sort();
-      blank.sizes = [...new Set(variants.map(x => x.options?.size).filter(Boolean))].sort((a, c) => sizeRank(a) - sizeRank(c));
-
-      // Color swatches from any of her products on this blank (the catalog doesn't give hex codes)
-      const mine = products.filter(p => p.blueprint_id === bp.id && p.print_provider_id === pp.id);
-      blank.products = mine.length;
-      const hex = {};
-      mine.forEach(p => (p.options || []).filter(o => o.type === "color").forEach(o => (o.values || []).forEach(val => { if (val.colors?.[0]) hex[val.title] = val.colors[0]; })));
-      blank.hex = hex;
-
-      // Cost per size: the lowest cost Printify charges for that size across her products
-      const bySize = {};
-      mine.forEach(p => (p.variants || []).forEach(x => {
-        const size = String(x.title || "").split(" / ").map(t => t.trim()).find(t => sizeRank(t) < 99);
-        if (!size || !x.cost) return;
-        bySize[size] = Math.min(bySize[size] ?? Infinity, x.cost);
-      }));
-      blank.costs = Object.entries(bySize).sort((a, c) => sizeRank(a[0]) - sizeRank(c[0])).map(([size, cost]) => ({ size, cost }));
-
-      try {
-        const ship = await get(`/catalog/blueprints/${bp.id}/print_providers/${pp.id}/shipping.json`);
-        const us = (ship.profiles || []).find(p => (p.countries || []).includes("US"));
-        if (us) blank.shipping = { first: us.first_item?.cost, additional: us.additional_items?.cost, handlingDays: ship.handling_time?.value };
-      } catch (e) { out.errors.push(`${b.label} shipping: ${e.message}`); }
-    } catch (e) { out.errors.push(`${b.label}: ${e.message}`); }
-  }
+// Highest cost per size (colors can differ by a few cents; using the highest keeps profit honest)
+export function costBySize(costs, colors) {
+  const out = {};
+  costs.filter(c => !colors?.length || colors.includes(c.color)).forEach(c => { out[c.size] = Math.max(out[c.size] || 0, c.cost); });
   return out;
 }
