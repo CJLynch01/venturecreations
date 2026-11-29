@@ -20,8 +20,16 @@
 
   <form action="<%= isEdit ? '/admin/products/edit/' + product._id : '/admin/products/new' %>" method="POST" class="pf-form" id="productForm">
     <section class="ad-card">
-      <div class="ad-card-head"><h2>Photos</h2><span class="muted">The first photo is the one shoppers see first</span></div>
-      <div class="photos" data-photos data-field="images" data-folder="#pf-name" data-enabled="<%= uploadsEnabled %>">
+      <div class="ad-card-head"><h2>Photos</h2><span class="muted">The first photo is the one shoppers see first. Under a photo, pick the <b>shirt color</b> it shows, and the shop switches to it when a customer picks that color.</span></div>
+      <%
+        const tickedColors = styles.filter(p => p.ticked).flatMap(p => p.on);
+        const vinylColors = (product.vinyl && product.vinyl.on) ? (product.vinyl.colors || []) : [];
+        const photoColors = [...new Set([...tickedColors, ...vinylColors, ...(product.colors || [])])].sort();
+        const cp = product.colorPhotos instanceof Map ? Object.fromEntries(product.colorPhotos) : (product.colorPhotos || {});
+        const tagged = {}; Object.entries(cp).forEach(([c, u]) => { (tagged[u] = tagged[u] || []).push(c); });
+      %>
+      <div class="photos" data-photos data-field="images" data-folder="#pf-name" data-enabled="<%= uploadsEnabled %>"
+        data-colors="<%= JSON.stringify(photoColors) %>" data-tagged="<%= JSON.stringify(tagged) %>">
         <div class="ph-grid">
           <% (product.images || []).forEach(url => { %>
             <figure class="ph"><img src="<%= url %>" alt=""><input type="hidden" name="images" value="<%= url %>"></figure>

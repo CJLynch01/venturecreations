@@ -87,6 +87,17 @@
   </form>
 </div></div>
 
+<% const colorPhotoMap = product.colorPhotos instanceof Map ? Object.fromEntries(product.colorPhotos) : (product.colorPhotos || {}); %>
+<% if (!offer.length && Object.keys(colorPhotoMap).length) { %>
+<script>
+// Shirts sold the old way: picking a color shows the photo Elisha tagged with it
+(() => {
+  const map = <%- JSON.stringify(colorPhotoMap).replace(/</g, '\\u003c') %>, img = document.getElementById('mainImg'), first = img ? img.src : '';
+  const c = document.getElementById('colorIn');
+  if (c && img) c.addEventListener('change', () => { img.src = map[c.value] || first; });
+})();
+</script>
+<% } %>
 <% if (offer.length) { %>
 <script>
 // Style -> color -> size for set-up shirts. Prices shown here are only for the customer to see;

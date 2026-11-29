@@ -329,6 +329,16 @@ const list = v => (Array.isArray(v) ? v : String(v || "").split(","))
   .map(x => String(x).trim()).filter(Boolean)
   .filter((x, i, a) => a.findIndex(y => y.toLowerCase() === x.toLowerCase()) === i);
 
+// "Shirt color" under each photo comes in as "color<TAB>photo url"; keep the ones whose photo is still on the shirt
+function colorPhotosFrom(b) {
+  const images = list(b.images), out = {};
+  for (const v of list(b.photoColor)) {
+    const [color, url] = String(v).split("	");
+    if (color && url && images.includes(url)) out[color.trim().slice(0, 60).replace(/[.$]/g, "")] = url;
+  }
+  return out;
+}
+
 function productFromForm(b) {
   const price = Math.round(parseFloat(b.price) * 100) / 100;
   return {
@@ -338,6 +348,7 @@ function productFromForm(b) {
     colors: [...list(b.colors), ...list(b.otherColors)].filter((x, i, a) => a.indexOf(x) === i),
     category: list(b.category).join(", "),
     images: list(b.images).filter(u => /^(https:\/\/|\/)/.test(u)),
+    colorPhotos: colorPhotosFrom(b),
     seasonalCategory: SEASONS.includes(b.seasonalCategory) ? b.seasonalCategory : "None",
     tags: list(b.tags).map(t => t.toLowerCase().replace(/^#/, "")),
     description: String(b.description || "").trim().slice(0, 5000),

@@ -39,7 +39,7 @@ export function offerFor(product, ctx) {
     const colorsFor = (products, mockups) => {
       const inPrintify = new Set(products.flatMap(p => p.variantIds || []));
       const has = (color, size) => (b.variants || []).some(v => v.color === color && v.size === size && inPrintify.has(v.id));
-      return (b.colors || []).filter(name => mine.includes(name)).map(name => ({ name, hex: hex[name] || colorHex(name), photo: mget(mockups, name) || "",
+      return (b.colors || []).filter(name => mine.includes(name)).map(name => ({ name, hex: hex[name] || colorHex(name), photo: mget(product.colorPhotos, name) || mget(mockups, name) || "",
         sizes: priced.filter(s => has(name, s.size)).map(s => s.size) })).filter(c => c.sizes.length);
     };
     let colors, versions = null;
@@ -60,7 +60,7 @@ export function offerFor(product, ctx) {
   if (product.vinyl?.on && product.price) {
     const v = ctx.vinyl, off = new Set(v.off || []);
     const colors = (product.vinyl.colors || []).map(name => v.colors.find(c => c.name === name)).filter(Boolean)
-      .map(c => ({ name: c.name, hex: c.hex, photo: "", sizes: v.sizes.filter(s => !off.has(`${c.name}|${s}`)) }))
+      .map(c => ({ name: c.name, hex: c.hex, photo: mget(product.colorPhotos, c.name) || "", sizes: v.sizes.filter(s => !off.has(`${c.name}|${s}`)) }))
       .filter(c => c.sizes.length);
     const sizes = sortSizes([...new Set(colors.flatMap(c => c.sizes))]).map(size => ({ size, price: Math.round(product.price * 100) }));
     if (colors.length) styles.push({ key: "vinyl", name: "Vinyl", type: "vinyl", how: "vinyl", vinylColor: product.vinyl.color || "", colors, sizes });

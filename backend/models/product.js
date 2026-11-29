@@ -8,6 +8,7 @@ const productSchema = new mongoose.Schema({
   category: String,
   stock: Number,
   images: [String],
+  colorPhotos: { type: Map, of: String, default: {} },   // shirt color -> one of the photos above, shown when a customer picks that color
   description: { type: String, maxlength: 5000 },   // shown on the product page and to search engines
 
   seasonalCategory: {

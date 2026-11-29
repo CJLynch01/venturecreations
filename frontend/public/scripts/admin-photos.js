@@ -9,7 +9,24 @@ document.querySelectorAll("[data-photos]").forEach(box => {
   const drop = box.querySelector(".ph-drop");
   const say = text => { msg.textContent = text || ""; };
 
+  // "Shirt color" under each photo (Edit page): the shop shows this photo when a customer picks that color.
+  // Sent as "color<TAB>url" so it stays with its photo however the photos are moved around.
+  let colors = [], tagged = {};
+  try { colors = JSON.parse(box.dataset.colors || "[]"); tagged = JSON.parse(box.dataset.tagged || "{}"); } catch (e) {}
+  function colorPick(fig) {
+    if (!colors.length || single || fig.querySelector(".ph-color")) return;
+    const url = fig.querySelector("input[type=hidden]")?.value || "";
+    const sel = document.createElement("select");
+    sel.className = "ph-color"; sel.name = "photoColor"; sel.setAttribute("aria-label", "Shirt color in this photo");
+    const mine = tagged[url] || [];
+    sel.multiple = false;
+    sel.append(new Option("Shirt color: any", ""));
+    colors.forEach(c => sel.append(new Option(c, c + "	" + url, false, mine[0] === c)));
+    fig.append(sel);
+  }
+
   function tools(fig) {
+    colorPick(fig);
     if (fig.querySelector(".ph-tools")) return;
     const bar = document.createElement("div");
     bar.className = "ph-tools";

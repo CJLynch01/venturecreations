@@ -558,6 +558,7 @@ footer.site .copy{grid-column:1/-1;border-top:1px solid var(--line);padding-top:
 .photos{display:grid;gap:12px}
 .ph-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}
 .ph-grid:empty{display:none}
+.ph-color{width:100%;border:0;border-top:1px solid var(--line);padding:7px 8px;font:inherit;font-size:13px;background:var(--card);color:var(--ink)}
 .ph{margin:0;position:relative;border:1px solid var(--line);background:var(--photo);display:grid}
 .ph img{width:100%;aspect-ratio:4/5;object-fit:cover;display:block}
 .ph-bad img{opacity:.25}
