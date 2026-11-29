@@ -81,6 +81,19 @@ export const TYPES = [
   { key: "tank", label: "Tanks", words: /\btank\b/i, not: /\b(kids?|youth|toddlers?|baby|infant)\b/i },
 ];
 export const typeLabel = k => TYPES.find(t => t.key === k)?.label || "Other";
+// Printify writes some brands with a plus ("Bella+Canvas"); show them the way the shop writes them ("Bella Canvas")
+export const brandName = s => String(s || "").replace(/\s*\+\s*/g, " ").trim();
+
+// Blanks saved before brandName existed: "Bella+Canvas 3001" -> "Bella Canvas 3001" (runs once at start-up)
+export async function tidyBlankNames() {
+  const { default: Blank } = await import("../models/Blank.js");
+  for (const b of await Blank.find({ $or: [{ brand: /\+/ }, { name: /\+/ }] })) {
+    const nice = brandName(b.brand);
+    if (b.brand && b.name.includes(b.brand)) b.name = b.name.replace(b.brand, nice);
+    b.brand = nice;
+    await b.save();
+  }
+}
 
 export async function searchCatalog({ type, q } = {}) {
   const all = await get("/catalog/blueprints.json", DAY);
@@ -90,12 +103,12 @@ export async function searchCatalog({ type, q } = {}) {
     const text = `${b.title} ${b.brand} ${b.model}`;
     if (t && (!t.words.test(text) || (t.not && t.not.test(text)))) return false;
     return words.every(w => text.toLowerCase().includes(w));
-  }).slice(0, 90).map(b => ({ id: b.id, title: b.title, brand: b.brand, model: b.model, image: b.images?.[0] }));
+  }).slice(0, 90).map(b => ({ id: b.id, title: b.title, brand: brandName(b.brand), model: b.model, image: b.images?.[0] }));
 }
 
 export async function blueprint(id) {
   const b = await get(`/catalog/blueprints/${Number(id)}.json`, DAY);
-  return { id: b.id, title: b.title, brand: b.brand, model: b.model, image: b.images?.[0], images: b.images || [] };
+  return { id: b.id, title: b.title, brand: brandName(b.brand), model: b.model, image: b.images?.[0], images: b.images || [] };
 }
 
 async function providerInfo(id) {
