@@ -7,6 +7,9 @@
   const fromPrice = b => { const v = Object.entries(b.prices || {}).filter(([s]) => (b.sizes || []).includes(s)).map(([, c]) => c); return v.length ? Math.min(...v) : null; };
   const vy = product.vinyl || {};
   const mockupList = st => Object.entries((st && st.mockups) || {}).slice(0, 8);
+  const costOf = b => { const c = {}; (b.variants || []).forEach(v => { if (!v.cost || ((b.colors || []).length && !b.colors.includes(v.color))) return; c[v.size] = Math.max(c[v.size] || 0, v.cost); }); return c; };
+  const sizeOrder = ['XS','S','M','L','XL','2XL','3XL','4XL','5XL'];
+  const sortS = a => [...a].sort((x, y) => (sizeOrder.indexOf(x) + 1 || 99) - (sizeOrder.indexOf(y) + 1 || 99));
 %>
 <style>
   .ps-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
@@ -39,6 +42,12 @@
   .ps-vc input{position:absolute;opacity:0;pointer-events:none}
   .ps-field{display:grid;gap:4px;font-size:14px;max-width:320px}
   .ps-field input{padding:10px 12px;border:1px solid var(--line);font:inherit}
+  .ps-prices summary{cursor:pointer;padding:6px 0}
+  .ps-ptable{border-collapse:collapse;font-size:14px}
+  .ps-ptable th,.ps-ptable td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}
+  .ps-ptable th:first-child,.ps-ptable td:first-child{text-align:left}
+  .ps-ptable input{width:84px;padding:7px;border:1px solid var(--line);font:inherit;text-align:right}
+  .ps-low{color:#b3261e;font-weight:700}
   .ps-bar{position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:12px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center;z-index:5}
   @media (max-width:800px){.ps-grid{grid-template-columns:1fr}}
 </style>
@@ -88,6 +97,18 @@
           </label>
         <% }) %>
       </div>
+      <% (product.styles || []).forEach(st => { const b = blanks.find(x => String(x._id) === String(st.blank)); if (!b) return; const cost = costOf(b), own = st.prices || {}; const anyOwn = Object.keys(own).length; %>
+        <details class="ps-prices" <%= anyOwn ? 'open' : '' %>><summary><b><%= b.name %>: prices for this design</b> <span class="muted" style="font-size:13px"><%= anyOwn ? 'your own prices' : "using the blank's prices" %></span></summary>
+          <div class="tablewrap"><table class="ps-ptable"><thead><tr><th>Size</th><th>Blank's price</th><th>This design</th><th>Printify cost</th><th>You keep</th></tr></thead><tbody>
+          <% sortS(b.sizes || []).forEach(sz => { const base = (b.prices || {})[sz]; %>
+            <tr data-cost="<%= cost[sz] || '' %>" data-base="<%= base || '' %>"><td><b><%= sz %></b></td><td class="tabnum"><%= money(base) || '—' %></td>
+              <td>$<input name="own_<%= b._id %>_<%= sz %>" inputmode="decimal" placeholder="<%= base ? (base / 100).toFixed(2) : '' %>" value="<%= own[sz] ? (own[sz] / 100).toFixed(2) : '' %>" aria-label="<%= b.name %> <%= sz %> price for this design"></td>
+              <td class="tabnum"><%= money(cost[sz]) || '—' %></td><td class="tabnum ps-keep">—</td></tr>
+          <% }) %>
+          </tbody></table></div>
+          <p class="muted" style="margin:4px 0 0;font-size:12px">Leave a box empty to use the blank's price. You keep = price − Printify's cost − Stripe's fee. Send to Printify again after changing prices.</p>
+        </details>
+      <% }) %>
       <% (product.styles || []).forEach(st => { const b = blanks.find(x => String(x._id) === String(st.blank)); const m = mockupList(st); if (!b || !m.length) return; %>
         <div><b style="font-size:14px"><%= b.name %>: Printify's mockups</b>
           <div class="ps-mocks"><% m.forEach(([color, src]) => { %><figure><img src="<%= src %>" alt="<%= color %>" loading="lazy"><figcaption><%= color %></figcaption></figure><% }) %></div></div>
@@ -157,6 +178,15 @@
   drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); send(e.dataTransfer.files[0]); });
   drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
   input.addEventListener('change', () => send(input.files[0]));
+
+  // what you keep, live as she types
+  const money = c => (c < 0 ? '-$' : '$') + Math.abs(c / 100).toFixed(2);
+  const keep = () => document.querySelectorAll('.ps-ptable tr[data-cost]').forEach(r => {
+    const i = r.querySelector('input'), price = Math.round(parseFloat(i.value || r.dataset.base / 100) * 100), cost = +r.dataset.cost, cell = r.querySelector('.ps-keep');
+    if (!price || !cost) { cell.textContent = '—'; return; }
+    const k = price - cost - (Math.round(price * 0.029) + 30); cell.textContent = money(k); cell.classList.toggle('ps-low', k < 500);
+  });
+  document.addEventListener('input', e => { if (e.target.closest('.ps-ptable')) keep(); }); keep();
 
   // vinyl switch shows its options
   const v = document.getElementById('ps-vinyl'), vo = document.getElementById('ps-vinyl-opts');

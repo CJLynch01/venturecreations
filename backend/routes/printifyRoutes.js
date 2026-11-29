@@ -245,6 +245,17 @@ router.post("/products/:id/styles", async (req, res) => {
   const keep = (product.styles || []).filter(s => chosen.includes(String(s.blank)));
   const dropped = (product.styles || []).filter(s => !chosen.includes(String(s.blank)));
   for (const id of chosen) if (!keep.some(s => String(s.blank) === id) && await Blank.exists({ _id: id })) keep.push({ blank: id, products: [] });
+  // this design's own prices (blank = use the blank's price)
+  for (const st of keep) {
+    const own = new Map();
+    for (const [k, v] of Object.entries(b)) {
+      const m = k.match(/^own_([0-9a-f]{24})_(.+)$/);
+      if (!m || m[1] !== String(st.blank)) continue;
+      const n = parseFloat(v);
+      if (Number.isFinite(n) && n > 0) own.set(m[2], Math.round(n * 100));
+    }
+    st.prices = own;
+  }
   product.styles = keep;
   const vinyl = await vinylShirts();
   product.vinyl = { on: b.vinylOn === "1", colors: asList(b.vinylColors).filter(c => vinyl.colors.some(x => x.name === c)), color: String(b.vinylColor || "").trim().slice(0, 40) };
@@ -262,7 +273,7 @@ router.post("/products/:id/styles", async (req, res) => {
       const blank = blanks.find(x => String(x._id) === String(st.blank));
       if (!blank) continue;
       try {
-        const r = await syncStyle({ product, blank, imageId: product.printifyImage.id, existing: st.products || [] });
+        const r = await syncStyle({ product, blank, imageId: product.printifyImage.id, existing: st.products || [], prices: st.prices || {} });
         st.products = r.products; st.mockups = r.mockups; st.syncedAt = new Date(); st.error = undefined;
       } catch (e) { st.error = errText(e); }
     }
