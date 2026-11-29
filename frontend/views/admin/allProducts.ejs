@@ -29,7 +29,7 @@
 // Remove asks once more on the same card before it deletes anything
 document.querySelectorAll('.pl-del').forEach(f => {
   const arm = f.querySelector('[data-arm]'), sure = f.querySelector('.pl-sure'), cancel = f.querySelector('[data-cancel]');
-  const set = on => { arm.hidden = on; sure.hidden = !on; cancel.hidden = !on; f.closest('.pl-item').classList.toggle('pl-arming', on); f.previousElementSibling.hidden = on; };
+  const set = on => { arm.hidden = on; sure.hidden = !on; cancel.hidden = !on; f.closest('.pl-item').classList.toggle('pl-arming', on); f.parentElement.querySelectorAll(':scope > a').forEach(a => { a.hidden = on; }); };
   arm.addEventListener('click', () => { set(true); sure.focus(); });
   cancel.addEventListener('click', () => set(false));
 });
