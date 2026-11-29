@@ -55,6 +55,15 @@ const productSchema = new mongoose.Schema({
     error: String,
   }],
 
+  // ---- Social page: the pictures picked for posts (in order), her own caption edits, and what was posted when ----
+  social: {
+    photos: { type: [String], default: [] },
+    captions: { type: Map, of: String, default: {} },        // "instagram", "pinterest_title"...; empty = the written-for-her one
+    fit: { type: String, default: "fill" },                   // "fill" crops to the platform's shape, "whole" shows the whole photo
+    nameOnPin: { type: Boolean, default: true },              // the shirt's name across the bottom of the first Pinterest picture
+    log: [{ platform: String, at: { type: Date, default: Date.now }, link: String, _id: false }],
+  },
+
   // ---- Vinyl (made by Elisha); off unless she turns it on ----
   vinyl: {
     on: { type: Boolean, default: false },

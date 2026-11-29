@@ -32,6 +32,7 @@ import { withSlugs, siteUrl, absolute, productPath, productSummary, productJsonL
 import productRoutes from "./routes/productRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import printifyRoutes from "./routes/printifyRoutes.js";
+import socialRoutes from "./routes/socialRoutes.js";
 import cartRoutes from "./routes/cartRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
 import customerRoutes from "./routes/customerRoutes.js";
@@ -137,6 +138,7 @@ app.use("/auth", authRoutes);
 app.use("/api/products", productRoutes);
 app.use("/admin", adminRoutes);
 app.use("/admin", printifyRoutes);
+app.use("/admin", socialRoutes);
 app.use("/cart", cartLimiter, cartRoutes);
 app.use("/customer", customerRoutes);
 app.use("/checkout", checkoutLimiter, checkoutRoutes);
@@ -321,6 +323,43 @@ app.get("/sitemap.xml", async (req, res) => {
   const esc = s => s.replace(/&/g, "&amp;");
   res.type("application/xml").send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
     urls.map(u => `  <url><loc>${esc(site + u.loc)}</loc>${u.mod ? `<lastmod>${u.mod}</lastmod>` : ""}<priority>${u.pri}</priority></url>`).join("\n") + "\n</urlset>\n");
+});
+
+// Product feed (Google Shopping format): Pinterest catalogs, Facebook/Instagram Shops, Google Merchant Center and
+// TikTok Shop all read this one link and turn every shirt into a shoppable product with its price and photos.
+app.get("/feeds/products.xml", async (req, res) => {
+  const site = siteUrl(req).replace(/^http:\/\/(?!localhost|10\.|192\.)/, "https://");
+  const x = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const pic = src => /^https?:\/\//.test(src) ? src : site + (src.startsWith("/") ? src : "/" + src);
+  const products = (await allProducts()).filter(p => (p.images || []).length && (p.displayPrice ?? p.price) > 0 && !SHOP.missionStyleOf(p));
+  const items = products.map(p => {
+    const coll = SHOP.COLLECTIONS.filter(c => p.collections.includes(c.id)).map(c => c.name);
+    const colors = (p.offerColors || p.colors || []).slice(0, 3);
+    return `  <item>
+    <g:id>${x(p._id)}</g:id>
+    <title>${x(p.name + " T-Shirt")}</title>
+    <description>${x(productSummary(p))}</description>
+    <link>${x(site + productPath(p))}</link>
+    <g:image_link>${x(pic(p.images[0]))}</g:image_link>
+${p.images.slice(1, 10).map(src => `    <g:additional_image_link>${x(pic(src))}</g:additional_image_link>`).join("\n")}
+    <g:availability>in stock</g:availability>
+    <g:condition>new</g:condition>
+    <g:price>${Number(p.displayPrice ?? p.price).toFixed(2)} USD</g:price>
+    <g:brand>Venture Creations</g:brand>
+    <g:google_product_category>212</g:google_product_category>
+    <g:product_type>${x(["Shirts", ...coll].join(" > "))}</g:product_type>
+    ${colors.length ? `<g:color>${x(colors.join("/"))}</g:color>` : ""}
+    <g:age_group>adult</g:age_group>
+    <g:gender>unisex</g:gender>
+    <g:identifier_exists>no</g:identifier_exists>
+  </item>`;
+  });
+  res.type("application/xml").set("Cache-Control", "public, max-age=3600").send(`<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel>
+  <title>Venture Creations</title><link>${x(site)}</link><description>Venture Creations shirts</description>
+${items.join("\n")}
+</channel></rss>
+`);
 });
 
 app.get("/robots.txt", (req, res) => {

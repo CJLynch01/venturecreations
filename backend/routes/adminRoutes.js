@@ -1,5 +1,7 @@
 // routes/adminRoutes.js
 import express from "express";
+import { toPostList } from "../lib/social.js";
+import { enabledPlatforms } from "./socialRoutes.js";
 import Product from "../models/product.js";
 import Blank from "../models/Blank.js";
 import { vinylShirts } from "../lib/offers.js";
@@ -24,7 +26,14 @@ const router = express.Router();
 // Admin dashboard: orders to print and ship, sales, messages, ideas, setup steps
 router.get("/", ensureAdmin, async (req, res) => {
   try {
-    res.render("admin/admin", { title: "Dashboard", d: await dashboardData(), page: "admin" });
+    // what's due to post on social, for the dashboard card
+    let social = null;
+    try {
+      const products = await Product.find({}, { name: 1, images: 1, social: 1, tags: 1, category: 1, seasonalCategory: 1 }).lean();
+      const list = toPostList(products, await enabledPlatforms());
+      social = { count: list.length, next: list.slice(0, 5) };
+    } catch (e) { console.error("Social card:", e); }
+    res.render("admin/admin", { title: "Dashboard", d: await dashboardData(), page: "admin", social });
   } catch (error) {
     console.error("Admin page error:", error);
     res.status(500).send("Error loading admin dashboard.");

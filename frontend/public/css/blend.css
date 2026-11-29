@@ -587,7 +587,7 @@ footer.site .copy{grid-column:1/-1;border-top:1px solid var(--line);padding-top:
 .pl-ph{display:block;aspect-ratio:4/5;background:var(--photo);overflow:hidden;border:1px solid var(--line)}
 .pl-ph img{width:100%;height:100%;object-fit:cover}
 /* Edit · Styles · Remove: three equal columns; while Remove asks "Yes, remove / Keep" that pair fills the row */
-.pl-acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:auto;padding-top:6px}
+.pl-acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:auto;padding-top:6px}
 .pl-acts .btn{padding:9px 6px;font-size:12px;width:100%;white-space:nowrap;box-sizing:border-box}
 .pl-del{display:flex;gap:8px;min-width:0}
 .pl-del .btn{flex:1 1 0;min-width:0}

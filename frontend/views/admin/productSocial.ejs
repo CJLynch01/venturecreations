@@ -1,0 +1,116 @@
+<%- include('../partials/v2/head') %>
+<%
+  const day = d => d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: new Date(d).getFullYear() === new Date().getFullYear() ? undefined : 'numeric', timeZone: 'America/Denver' }) : '';
+%>
+<style>
+  .so{display:grid;gap:18px}
+  .so-pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+  .so-pic{position:relative;border:1px solid var(--line);background:var(--photo);padding:0;cursor:pointer;aspect-ratio:4/5;overflow:hidden}
+  .so-pic img{width:100%;height:100%;object-fit:cover;display:block}
+  .so-pic span{position:absolute;left:0;right:0;bottom:0;font-size:11px;background:#000a;color:#fff;padding:2px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .so-pic b{position:absolute;top:5px;left:5px;width:24px;height:24px;border-radius:50%;background:var(--ink);color:var(--bg);display:none;place-items:center;font-size:13px}
+  .so-pic[aria-pressed="true"]{outline:3px solid var(--ink);outline-offset:-3px}
+  .so-pic[aria-pressed="true"] b{display:grid}
+  .so-pic:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+  .so-opts{display:flex;flex-wrap:wrap;gap:16px;align-items:center;font-size:14px}
+  .so-opts label{display:flex;gap:6px;align-items:center;cursor:pointer}
+  .so-plat{display:grid;gap:12px;scroll-margin-top:90px}
+  .so-plat-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
+  .so-plat-head h2{margin:0}
+  .so-state{font-size:13px;padding:3px 9px;border-radius:99px;background:var(--line)}
+  .so-state.due{background:#fff1d6;color:#7a4b00}
+  .so-state.ok{background:#e3f1ee;color:#1f5a53}
+  .so-strip{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+  .so-strip img{height:150px;width:auto;border:1px solid var(--line);background:var(--photo);flex:none}
+  .so-strip:empty::before{content:"Pick pictures above.";color:var(--muted);font-size:14px}
+  .so-text{width:100%;min-height:110px;padding:10px 12px;border:1px solid var(--line);font:inherit;font-size:14px;background:var(--card);color:var(--ink);box-sizing:border-box}
+  .so-title{width:100%;padding:9px 12px;border:1px solid var(--line);font:inherit;font-size:14px;box-sizing:border-box;background:var(--card);color:var(--ink)}
+  .so-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .so-row .btn{padding:9px 13px;font-size:14px}
+  .so-count{font-size:12px;color:var(--muted)}
+  .so-count.over{color:#b3261e;font-weight:700}
+  .so-done{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:12px}
+  .so-done input[type=url]{flex:1;min-width:180px;padding:9px 10px;border:1px solid var(--line);font:inherit;font-size:14px}
+  .so-bar{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:12px 0;display:flex;gap:10px;align-items:center;z-index:5}
+</style>
+<section class="page gut ad"><div class="in so">
+  <div class="ad-head">
+    <div><a href="/admin/products" style="font-size:14px">← All shirts</a>
+      <h1>Social · <em><%= product.name %></em></h1>
+      <p style="margin:6px 0 0"><a class="btn ghost" href="/admin/products/edit/<%= product._id %>" style="padding:9px 14px">Edit</a>
+        <a class="btn ghost" href="/admin/products/<%= product._id %>/styles" style="padding:9px 14px">Printify</a>
+        <a class="btn ghost" href="/admin/social" style="padding:9px 14px">To post list</a></p></div>
+    <a class="btn ghost" href="<%= url %>" target="_blank" rel="noopener">See it in the shop</a>
+  </div>
+
+  <% if (saved === '1') { %><p class="pf-ok" role="status">Saved.</p><% } %>
+  <% if (saved === 'posted') { %><p class="pf-ok" role="status">Marked as posted. It'll come back up when it's time to post it again.</p><% } %>
+  <% if (season.seasonal) { %><p class="muted" style="margin:0"><%= season.now ? `It's ${season.name} season, so this shirt is on the to-post list.` : `A ${season.name} shirt: it comes up on the to-post list again a few weeks before ${season.name}.` %></p><% } %>
+
+  <form method="POST" action="/admin/products/<%= product._id %>/social" id="soForm" class="so">
+    <section class="ad-card">
+      <div class="ad-card-head"><h2>1. Pick the pictures</h2><span class="muted">Tap in the order you want them. The first one is the cover.</span></div>
+      <div class="so-pics" id="soPics">
+        <% pictures.forEach(pic => { const n = picked.indexOf(pic.src); %>
+          <button type="button" class="so-pic" data-src="<%= pic.src %>" aria-pressed="<%= n >= 0 %>" aria-label="<%= pic.mockup ? 'Printify mockup' : 'Photo' %><%= pic.label ? ', ' + pic.label : '' %>">
+            <img src="<%= pic.src %>" alt="" loading="lazy"><b><%= n >= 0 ? n + 1 : '' %></b><% if (pic.label || pic.mockup) { %><span><%= pic.mockup ? 'Mockup · ' : '' %><%= pic.label %></span><% } %></button>
+        <% }) %>
+      </div>
+      <div id="soPicked"><% picked.forEach(src => { %><input type="hidden" name="photos" value="<%= src %>"><% }) %></div>
+      <div class="so-opts">
+        <span class="muted">Shape:</span>
+        <label><input type="radio" name="fit" value="fill" <%= fit !== 'whole' ? 'checked' : '' %>> Fill the frame (crops the edges)</label>
+        <label><input type="radio" name="fit" value="whole" <%= fit === 'whole' ? 'checked' : '' %>> Show the whole photo</label>
+        <label><input type="checkbox" name="nameOnPin" value="1" <%= nameOnPin ? 'checked' : '' %>> Shirt name on the Pinterest cover</label>
+      </div>
+    </section>
+
+    <% platforms.forEach(pl => { %>
+    <section class="ad-card so-plat" id="<%= pl.key %>" data-platform="<%= pl.key %>" data-w="<%= pl.w %>" data-h="<%= pl.h %>" data-max="<%= pl.max %>">
+      <div class="so-plat-head">
+        <h2><%= pl.name %></h2>
+        <span class="so-state <%= pl.due ? 'due' : 'ok' %>"><%= pl.offSeason ? `Off season (${pl.season})` : pl.due ? (pl.last ? 'Time to post again' : 'Not posted yet') : `Posted ${day(pl.last.at)} · next ${day(pl.next)}` %></span>
+      </div>
+      <p class="muted" style="margin:0;font-size:14px"><%= pl.note %> Pictures: <%= pl.w %>×<%= pl.h %>, up to <%= pl.max %>.</p>
+      <div class="so-strip" aria-label="<%= pl.name %> pictures"></div>
+      <div class="so-row">
+        <button type="button" class="btn" data-share>Share to the app</button>
+        <button type="button" class="btn ghost" data-download>Download pictures</button>
+        <span class="so-count" data-msg aria-live="polite"></span>
+      </div>
+      <% if (pl.key === 'pinterest') { %>
+        <label class="lbl" for="t-pinterest">Pin title</label>
+        <input class="so-title" id="t-pinterest" name="title_pinterest" value="<%= pl.title %>" maxlength="100">
+        <input type="hidden" name="title_pinterest_edited" value="<%= pl.edited ? '1' : '0' %>">
+      <% } %>
+      <label class="lbl" for="c-<%= pl.key %>"><%= pl.key === 'pinterest' ? 'Pin description' : 'Caption' %></label>
+      <textarea class="so-text" id="c-<%= pl.key %>" name="cap_<%= pl.key %>" data-chars="<%= pl.chars %>"><%= pl.text %></textarea>
+      <input type="hidden" name="cap_<%= pl.key %>_edited" value="<%= pl.edited ? '1' : '0' %>">
+      <div class="so-row">
+        <button type="button" class="btn ghost" data-copy="#c-<%= pl.key %>">Copy <%= pl.key === 'pinterest' ? 'description' : 'caption' %></button>
+        <% if (pl.key === 'pinterest') { %><button type="button" class="btn ghost" data-copy="#t-pinterest">Copy title</button><% } %>
+        <% if (pl.link) { %><button type="button" class="btn ghost" data-copy-text="<%= pl.link %>">Copy link</button><% } %>
+        <a class="btn ghost" href="<%= pl.open %>" target="_blank" rel="noopener">Open <%= pl.name %></a>
+        <button type="button" class="btn ghost" data-reset>Write it for me again</button>
+        <span class="so-count" data-count></span>
+      </div>
+      <div class="so-done">
+        <% if (pl.count) { %><span class="muted" style="font-size:13px">Posted <%= pl.count %> time<%= pl.count === 1 ? '' : 's' %><%= pl.last && pl.last.link ? '' : '' %><% if (pl.last && pl.last.link) { %> · <a href="<%= pl.last.link %>" target="_blank" rel="noopener">last post</a><% } %></span><% } %>
+        <input type="url" form="posted-<%= pl.key %>" name="link" placeholder="Link to the post (optional)" aria-label="<%= pl.name %> post link">
+        <button class="btn" type="submit" form="posted-<%= pl.key %>">I posted it</button>
+        <% if (pl.count) { %><button class="btn ghost" type="submit" form="undo-<%= pl.key %>">Undo last</button><% } %>
+      </div>
+    </section>
+    <% }) %>
+
+    <div class="so-bar"><button class="btn" type="submit">Save</button><span class="muted" style="font-size:14px">Saves the pictures you picked and any caption changes.</span></div>
+  </form>
+
+  <% platforms.forEach(pl => { %>
+    <form id="posted-<%= pl.key %>" method="POST" action="/admin/products/<%= product._id %>/social/posted" hidden><input type="hidden" name="platform" value="<%= pl.key %>"></form>
+    <form id="undo-<%= pl.key %>" method="POST" action="/admin/products/<%= product._id %>/social/undo" hidden><input type="hidden" name="platform" value="<%= pl.key %>"></form>
+  <% }) %>
+</div></section>
+<script type="application/json" id="soData"><%- JSON.stringify({ name: product.name, slug: product.slug || String(product._id), auto: Object.fromEntries(platforms.map(p => [p.key, { text: p.autoText, title: p.autoTitle }])) }).replace(/</g, '\\u003c') %></script>
+<script src="/scripts/admin-social.js" defer></script>
+<%- include('../partials/v2/foot') %>

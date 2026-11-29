@@ -85,7 +85,7 @@
 <section class="page gut"><div style="max-width:1000px;margin:0 auto;display:grid;gap:18px">
   <div><a href="/admin/products/edit/<%= product._id %>" style="font-size:14px">← <%= product.name %></a>
     <h1 style="font-size:clamp(28px,3.8vw,40px);margin:6px 0 0">Printify</h1>
-    <p class="muted" style="margin:4px 0 0">Builds <b><%= product.name %></b> in Printify: the design file, where it sits, ink colors, and Printify's preview. Which shirts, colors, sizes and prices it comes in are chosen on its <a href="/admin/products/edit/<%= product._id %>">Edit page</a>.</p></div>
+    <p class="muted" style="margin:4px 0 0">Builds <b><%= product.name %></b> in Printify: the design file, where it sits, ink colors, and Printify's preview. Which shirts, colors, sizes and prices it comes in are chosen on its <a href="/admin/products/edit/<%= product._id %>">Edit page</a>. Posts and pins: <a href="/admin/products/<%= product._id %>/social">Social page</a>.</p></div>
 
   <% if (saved === '1') { %><p class="pf-ok" role="status">Saved.</p><% } %>
   <% if (saved === 'ink') { %><p class="pf-ok" role="status">Ink color added, with the shirt colors that go with it ticked. Check them under Ink colors, then Save and send to Printify.</p><% } %>

@@ -1,0 +1,145 @@
+// Social page: pick pictures (in order), and each platform gets them resized to its shape in the browser,
+// ready to share to the app (phones) or download. Captions copy with one tap.
+(() => {
+  const data = JSON.parse(document.getElementById("soData").textContent);
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const form = $("#soForm"), pics = $("#soPics"), pickedBox = $("#soPicked");
+  let picked = $$("input[name=photos]", pickedBox).map(i => i.value);
+
+  // ---- picking ----
+  function showPicked() {
+    $$(".so-pic", pics).forEach(b => {
+      const n = picked.indexOf(b.dataset.src);
+      b.setAttribute("aria-pressed", n >= 0);
+      b.querySelector("b").textContent = n >= 0 ? n + 1 : "";
+    });
+    pickedBox.innerHTML = "";
+    picked.forEach(src => { const i = document.createElement("input"); i.type = "hidden"; i.name = "photos"; i.value = src; pickedBox.append(i); });
+  }
+  pics.addEventListener("click", e => {
+    const b = e.target.closest(".so-pic"); if (!b) return;
+    const src = b.dataset.src, n = picked.indexOf(src);
+    if (n >= 0) picked.splice(n, 1); else picked.push(src);
+    showPicked(); renderAll();
+  });
+
+  // ---- making the pictures ----
+  const cache = new Map();
+  const load = src => {
+    if (!cache.has(src)) cache.set(src, new Promise((ok, no) => {
+      const img = new Image();
+      img.onload = () => ok(img); img.onerror = () => no(new Error("A picture didn't load."));
+      img.src = "/admin/social/picture?u=" + encodeURIComponent(src);
+    }));
+    return cache.get(src);
+  };
+  const fit = () => ($("input[name=fit]:checked") || {}).value || "fill";
+  const nameOnPin = () => $("input[name=nameOnPin]").checked;
+
+  function draw(img, w, h, mode, label) {
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const x = c.getContext("2d");
+    const cover = Math.max(w / img.width, h / img.height), contain = Math.min(w / img.width, h / img.height);
+    if (mode === "whole") {
+      // the same photo, blurred and filling the frame behind the whole photo
+      x.filter = "blur(28px) brightness(0.9)";
+      x.drawImage(img, (w - img.width * cover) / 2, (h - img.height * cover) / 2, img.width * cover, img.height * cover);
+      x.filter = "none";
+      x.drawImage(img, (w - img.width * contain) / 2, (h - img.height * contain) / 2, img.width * contain, img.height * contain);
+    } else {
+      x.drawImage(img, (w - img.width * cover) / 2, (h - img.height * cover) / 2, img.width * cover, img.height * cover);
+    }
+    if (label) {
+      const band = Math.round(h * 0.13);
+      x.fillStyle = "rgba(20,22,32,0.78)"; x.fillRect(0, h - band, w, band);
+      x.fillStyle = "#fff"; x.textAlign = "center"; x.textBaseline = "middle";
+      let size = Math.round(band * 0.36);
+      x.font = `600 ${size}px Georgia, serif`;
+      while (x.measureText(label).width > w * 0.9 && size > 18) { size -= 2; x.font = `600 ${size}px Georgia, serif`; }
+      x.fillText(label, w / 2, h - band * 0.58);
+      x.font = `400 ${Math.round(band * 0.17)}px system-ui, sans-serif`;
+      x.fillText("venturecreations.net", w / 2, h - band * 0.2);
+    }
+    return c;
+  }
+
+  const made = new Map();   // platform -> [canvas]
+  async function render(sec) {
+    const key = sec.dataset.platform, w = +sec.dataset.w, h = +sec.dataset.h, max = +sec.dataset.max;
+    const strip = $(".so-strip", sec), msg = $("[data-msg]", sec);
+    const list = picked.slice(0, max);
+    strip.innerHTML = ""; made.set(key, []);
+    msg.textContent = picked.length > max ? `${key === "x" ? "X" : sec.querySelector("h2").textContent} takes ${max}; the first ${max} are used.` : "";
+    const canvases = [];
+    for (const [i, src] of list.entries()) {
+      try {
+        const img = await load(src);
+        const c = draw(img, w, h, fit(), key === "pinterest" && i === 0 && nameOnPin() ? data.name : "");
+        canvases.push(c);
+        const view = document.createElement("img");
+        view.alt = `${key} picture ${i + 1}`; view.src = c.toDataURL("image/jpeg", 0.7);
+        strip.append(view);
+      } catch (e) { msg.textContent = e.message; }
+    }
+    made.set(key, canvases);
+  }
+  let timer;
+  function renderAll() { clearTimeout(timer); timer = setTimeout(() => $$(".so-plat").forEach(render), 150); }
+
+  const toFiles = async key => Promise.all((made.get(key) || []).map((c, i) => new Promise(ok =>
+    c.toBlob(b => ok(new File([b], `${data.slug}-${key}-${i + 1}.jpg`, { type: "image/jpeg" })), "image/jpeg", 0.92))));
+
+  // ---- buttons ----
+  document.addEventListener("click", async e => {
+    const sec = e.target.closest(".so-plat");
+    const say = t => { if (sec) $("[data-msg]", sec).textContent = t; };
+
+    if (e.target.closest("[data-download]")) {
+      const files = await toFiles(sec.dataset.platform);
+      if (!files.length) return say("Pick pictures first.");
+      for (const f of files) {
+        const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name;
+        document.body.append(a); a.click(); a.remove();
+        await new Promise(r => setTimeout(r, 350));
+      }
+      say(`${files.length} picture${files.length === 1 ? "" : "s"} downloaded.`);
+    }
+
+    if (e.target.closest("[data-share]")) {
+      const files = await toFiles(sec.dataset.platform);
+      if (!files.length) return say("Pick pictures first.");
+      const text = $(".so-text", sec).value;
+      if (navigator.canShare && navigator.canShare({ files })) {
+        try { await navigator.clipboard.writeText(text); } catch (err) {}
+        try { await navigator.share({ files, text }); say("Caption copied too. Paste it in if the app didn't fill it."); }
+        catch (err) { if (err.name !== "AbortError") say("Sharing didn't work here. Use Download instead."); }
+      } else say("Sharing to apps works on a phone or tablet. On a computer, use Download pictures.");
+    }
+
+    const copy = e.target.closest("[data-copy],[data-copy-text]");
+    if (copy) {
+      const text = copy.dataset.copyText || $(copy.dataset.copy).value;
+      try { await navigator.clipboard.writeText(text); const was = copy.textContent; copy.textContent = "Copied ✓"; setTimeout(() => { copy.textContent = was; }, 1400); }
+      catch (err) { say("Couldn't copy. Select the text and copy it."); }
+    }
+
+    if (e.target.closest("[data-reset]")) {
+      const key = sec.dataset.platform, auto = data.auto[key] || {};
+      const ta = $(".so-text", sec); ta.value = auto.text || ""; form[`cap_${key}_edited`].value = "0"; count(ta);
+      if (key === "pinterest" && form.title_pinterest) { form.title_pinterest.value = auto.title || ""; form.title_pinterest_edited.value = "0"; }
+      say("Written for you again. Save to keep it.");
+    }
+  });
+
+  // caption edits are remembered when she saves; the count turns red past the platform's limit
+  function count(ta) {
+    const out = $("[data-count]", ta.closest(".so-plat")), max = +ta.dataset.chars;
+    out.textContent = `${ta.value.length} / ${max}`; out.classList.toggle("over", ta.value.length > max);
+  }
+  $$(".so-text").forEach(ta => { count(ta); ta.addEventListener("input", () => { form[`${ta.name}_edited`].value = "1"; count(ta); }); });
+  if (form.title_pinterest) form.title_pinterest.addEventListener("input", () => { form.title_pinterest_edited.value = "1"; });
+  $$("input[name=fit], input[name=nameOnPin]").forEach(i => i.addEventListener("change", renderAll));
+
+  showPicked(); renderAll();
+})();

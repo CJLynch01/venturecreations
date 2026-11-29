@@ -1,0 +1,51 @@
+<%- include('../partials/v2/head') %>
+<%
+  const day = d => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Denver' });
+  const names = Object.fromEntries(platforms.map(p => [p.key, p.name]));
+%>
+<style>
+  .sl{display:grid;gap:18px}
+  .sl-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+  .sl-item{display:grid;grid-template-columns:56px 1fr auto;gap:12px;align-items:center;border:1px solid var(--line);background:var(--card);padding:8px}
+  .sl-item img{width:56px;height:70px;object-fit:cover;background:var(--photo)}
+  .sl-item b{display:block}
+  .sl-item .btn{padding:9px 13px;font-size:14px}
+  .sl-plats{display:flex;flex-wrap:wrap;gap:14px}
+  .sl-plats label{display:flex;gap:6px;align-items:center;cursor:pointer}
+  .sl-done{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:14px}
+  @media (max-width:560px){.sl-item{grid-template-columns:48px 1fr}.sl-item .btn{grid-column:1/-1}}
+</style>
+<section class="page gut ad"><div class="in sl">
+  <div class="ad-head"><div><a href="/admin" style="font-size:14px">← Admin</a><h1>To <em>post</em></h1>
+    <p class="muted" style="margin:6px 0 0">Shirts that haven't been posted yet, or are due to be posted again. Open one, share the pictures, paste the caption, then tap <b>I posted it</b>.</p></div></div>
+  <% if (saved === 'posted') { %><p class="pf-ok" role="status">Marked as posted.</p><% } %>
+  <% if (saved === 'platforms') { %><p class="pf-ok" role="status">Saved.</p><% } %>
+
+  <section class="ad-card">
+    <div class="ad-card-head"><h2><%= list.length %> to post</h2><span class="muted">never-posted and in-season shirts first</span></div>
+    <% if (!list.length) { %><p class="ad-empty">All caught up. Nothing is due right now.</p><% } %>
+    <ul class="sl-list">
+      <% list.slice(0, 60).forEach(it => { const p = it.product; %>
+        <li class="sl-item">
+          <img src="<%= p.images[0] %>" alt="" loading="lazy">
+          <div><b><%= p.name %></b><span class="muted" style="font-size:13px"><%= it.platform.name %> · <%= it.never ? 'never posted' : 'last posted ' + day(it.platform.last.at) %></span></div>
+          <a class="btn" href="/admin/products/<%= p._id %>/social#<%= it.platform.key %>">Post it</a>
+        </li>
+      <% }) %>
+    </ul>
+    <% if (list.length > 60) { %><p class="muted" style="margin:0">…and <%= list.length - 60 %> more. These come up as you work down the list.</p><% } %>
+  </section>
+
+  <section class="ad-card">
+    <div class="ad-card-head"><h2>Recently posted</h2></div>
+    <% if (!posted.length) { %><p class="ad-empty">Nothing marked as posted yet.</p><% } %>
+    <ul class="sl-done"><% posted.forEach(x => { %><li><%= day(x.at) %> · <b><%= names[x.platform] || x.platform %></b> · <a href="/admin/products/<%= x.product._id %>/social"><%= x.product.name %></a><% if (x.link) { %> · <a href="<%= x.link %>" target="_blank" rel="noopener">post</a><% } %></li><% }) %></ul>
+  </section>
+
+  <form class="ad-card" method="POST" action="/admin/social/platforms">
+    <div class="ad-card-head"><h2>Platforms you use</h2><span class="muted">Turn one off and it leaves the list and every shirt's Social page</span></div>
+    <div class="sl-plats"><% platforms.forEach(p => { %><label><input type="checkbox" name="on" value="<%= p.key %>" <%= enabled.includes(p.key) ? 'checked' : '' %>> <%= p.name %> <span class="muted" style="font-size:13px">(again every <%= p.every %> days)</span></label><% }) %></div>
+    <div><button class="btn" type="submit">Save</button></div>
+  </form>
+</div></section>
+<%- include('../partials/v2/foot') %>

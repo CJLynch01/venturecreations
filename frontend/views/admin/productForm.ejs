@@ -10,7 +10,7 @@
   <div class="ad-head">
     <div><a href="/admin/products" style="font-size:14px">← All shirts</a>
       <h1><%= isEdit ? 'Edit' : 'Add' %> <em><%= isEdit ? product.name : 'a shirt' %></em></h1>
-      <% if (isEdit) { %><p style="margin:6px 0 0"><a class="btn ghost" href="/admin/products/<%= product._id %>/styles" style="padding:9px 14px">Printify →</a> <span class="muted" style="font-size:13px">design file, placement, ink colors, preview, send</span></p><% } %></div>
+      <% if (isEdit) { %><p style="margin:6px 0 0"><a class="btn ghost" href="/admin/products/<%= product._id %>/styles" style="padding:9px 14px">Printify →</a> <a class="btn ghost" href="/admin/products/<%= product._id %>/social" style="padding:9px 14px">Social →</a></p><% } %></div>
     <% if (isEdit && product.name) { %><a class="btn ghost" href="<%= productPath(product) %>" target="_blank" rel="noopener">See it in the shop</a><% } %>
   </div>
 
