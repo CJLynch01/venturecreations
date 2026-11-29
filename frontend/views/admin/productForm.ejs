@@ -39,7 +39,7 @@
       <h2>The shirt</h2>
       <div class="field"><label for="pf-name">Name</label>
         <input type="text" id="pf-name" name="name" value="<%= product.name || '' %>" maxlength="140" required placeholder="Sugar Skull Bloom"></div>
-      <div class="field pf-price"><label for="pf-price">Base price <span class="muted" style="font-weight:400;font-size:13px">(vinyl, and shown until it's set up; printed prices are on Styles &amp; printing)</span></label>
+      <div class="field pf-price"><label for="pf-price">Price <span class="muted" style="font-weight:400;font-size:13px">(S–XL on every style and vinyl; bigger sizes add the shirt's usual extra. Fine-tune per size on Styles &amp; printing)</span></label>
         <div class="pf-money"><span>$</span><input type="text" inputmode="decimal" id="pf-price" name="price" value="<%= product.price != null && product.price !== '' ? (Number(product.price) ? Number(product.price).toFixed(2) : product.price) : '' %>" required placeholder="24.00"></div></div>
       <div class="field"><label for="pf-desc">Description</label>
         <textarea id="pf-desc" name="description" rows="5" maxlength="5000" placeholder="What the design is, who it's for, the shirt and how it fits. Shows on the shirt's page and in Google."><%= product.description || '' %></textarea></div>

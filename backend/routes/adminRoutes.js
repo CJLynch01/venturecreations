@@ -345,6 +345,23 @@ const formProblem = p => !p.name ? "Give the shirt a name."
   : !Number.isFinite(p.price) ? "Add a price."
   : !p.images.length ? "Add at least one photo." : "";   // sizes and colors come from Styles & printing
 
+// Set every printed style's per-size prices from one price: that price for the blank's cheapest sizes,
+// plus the blank's own extra for bigger sizes (2XL, 3XL...)
+async function applyPrice(productId, price) {
+  const product = await Product.findById(productId);
+  if (!product || !(product.styles || []).length || !(price > 0)) return;
+  const blanks = await Blank.find({ _id: { $in: product.styles.map(s => s.blank) } }).lean();
+  for (const st of product.styles) {
+    const b = blanks.find(x => String(x._id) === String(st.blank)); if (!b) continue;
+    const bp = z => (b.prices || {})[z] || 0;
+    const base = Math.min(...(b.sizes || []).map(bp).filter(Boolean));
+    if (!Number.isFinite(base)) continue;
+    st.prices = new Map((b.sizes || []).filter(bp).map(z => [z, Math.round(price * 100) + (bp(z) - base)]));
+  }
+  product.markModified("styles");
+  await product.save();
+}
+
 async function renderProductForm(res, product, error = "") {
   const categories = (await Product.distinct("category")).flatMap(c => list(c)).filter((x, i, a) => a.indexOf(x) === i).sort();
   // Colors, sizes and prices live on Styles & printing now; the edit page shows a summary of them
@@ -408,7 +425,13 @@ router.post("/products/edit/:id", ensureAdmin, async (req, res) => {
     const p = productFromForm(req.body);
     const problem = formProblem(p);
     if (problem) return renderProductForm(res, { ...p, _id: req.params.id, price: req.body.price }, problem);
+    const before = await Product.findById(req.params.id, { price: 1, styles: 1 }).lean();
     await Product.findByIdAndUpdate(req.params.id, p, { runValidators: true });
+    // The price here is the shirt's price: when it changes (or a style has no prices of its own yet), every printed
+    // style follows it for S-XL and bigger sizes keep the shirt's usual extra. Fine-tuning per size on Styles &
+    // printing is kept until this price is changed again.
+    const unpriced = (before?.styles || []).some(st => !Object.keys(st.prices || {}).length);
+    if (!before || before.price !== p.price || unpriced) await applyPrice(req.params.id, p.price);
     res.redirect("/admin/products?saved=updated");
   } catch (err) {
     console.error("Error updating product:", err);
