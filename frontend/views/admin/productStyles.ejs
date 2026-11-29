@@ -54,6 +54,17 @@
   .ps-vdrop.over{border-color:var(--ink)}
   .ps-vdrop img{height:34px;width:34px;object-fit:contain;background:repeating-conic-gradient(#e6e7ec 0 25%,#fff 0 50%) 0 0/10px 10px}
   @media (max-width:700px){.ps-ver{grid-template-columns:44px 1fr}.ps-ver>:nth-child(n+3){grid-column:1/-1}}
+  .pv{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;align-items:start}
+  .pv-img{aspect-ratio:1;background:#f3f4f7;border:1px solid var(--line);display:grid;place-items:center;overflow:hidden;position:relative}
+  .pv-img img{width:100%;height:100%;object-fit:contain}
+  .pv-img span{padding:20px;text-align:center}
+  #pv-busy{position:absolute;inset:auto 0 0 0;background:var(--ink);color:#fff;font-weight:700;font-size:13px;padding:8px}
+  .pv-side{display:grid;gap:12px}
+  .pv-sw{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .pv-sw button{width:26px;height:26px;border-radius:50%;border:1px solid #0003;padding:0;cursor:pointer}
+  .pv-sw button[aria-pressed="true"]{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
+  .ps-field select{padding:10px 12px;border:1px solid var(--line);font:inherit}
+  @media (max-width:760px){.pv{grid-template-columns:1fr}}
   .ps-prices summary{cursor:pointer;padding:6px 0}
   .ps-ptable{border-collapse:collapse;font-size:14px}
   .ps-ptable th,.ps-ptable td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}
@@ -106,6 +117,36 @@
           <p class="muted" style="margin:0;font-size:12px;text-align:center">Drag the design to move it. The same spot is used on every style; kids sizes shrink it to fit.</p>
         </div>
       </div>
+    </div>
+
+    <%
+      // Printify's own mockups per style (and per text color), for the exact preview
+      const pvStyles = (product.styles || []).map(st => {
+        const b = blanks.find(x => String(x._id) === String(st.blank)); if (!b) return null;
+        const vs = vers.length
+          ? vers.map(v => ({ key: v.key, name: v.name, mockups: ((st.versions || []).find(x => x.key === v.key) || {}).mockups || {} }))
+          : [{ key: '', name: '', mockups: st.mockups || {} }];
+        return { blank: String(b._id), name: b.name, hex: Object.fromEntries((b.allColors || []).map(c => [c.title, c.hex])), versions: vs };
+      }).filter(Boolean);
+    %>
+    <div class="card" id="preview" style="display:grid;gap:12px;scroll-margin-top:120px">
+      <h2 style="margin:0">Printify preview</h2>
+      <p class="muted" style="margin:0;font-size:14px">Printify's own picture of exactly what it will print: this file, this spot and size, on this shirt. <b>Update preview</b> saves your placement above and sends it to Printify (about 10–20 seconds).</p>
+      <% if (!pvStyles.length) { %>
+        <p class="muted" style="margin:0">Tick a style under Printed styles and click Save first.</p>
+      <% } else { %>
+        <div class="pv">
+          <div class="pv-img"><img id="pv-img" alt="Printify mockup" hidden><span id="pv-empty" class="muted">No Printify picture yet. Click Update preview.</span><span id="pv-busy" hidden>Sending to Printify…</span></div>
+          <div class="pv-side">
+            <label class="ps-field">Style <select id="pv-style"><% pvStyles.forEach(s => { %><option value="<%= s.blank %>"><%= s.name %></option><% }) %></select></label>
+            <label class="ps-field" id="pv-ver-wrap" <%= vers.length ? '' : 'hidden' %>>Text color <select id="pv-ver"></select></label>
+            <div><span style="font-size:14px">Shirt color: <b id="pv-color-name"></b></span><div class="pv-sw" id="pv-sw"></div></div>
+            <button class="btn" type="button" id="pv-update">Update preview</button>
+            <span id="pv-msg" class="muted" role="status" style="font-size:13px"></span>
+          </div>
+        </div>
+        <script type="application/json" id="pv-data"><%- JSON.stringify(pvStyles).replace(/</g, '\\u003c') %></script>
+      <% } %>
     </div>
 
     <div class="card" id="text-colors" style="display:grid;gap:12px;scroll-margin-top:120px">
@@ -241,6 +282,45 @@
     const k = price - cost - (Math.round(price * 0.029) + 30); cell.textContent = money(k); cell.classList.toggle('ps-low', k < 500);
   });
   document.addEventListener('input', e => { if (e.target.closest('.ps-ptable')) keep(); }); keep();
+
+  // Printify preview: Printify's own mockups; "Update preview" saves the placement and sends this style
+  (() => {
+    const el = document.getElementById('pv-data'); if (!el) return;
+    let data = JSON.parse(el.textContent);
+    const $ = id => document.getElementById(id);
+    let color = '';
+    const style = () => data.find(s => s.blank === $('pv-style').value) || data[0];
+    const ver = () => { const s = style(); return s.versions.find(v => v.key === $('pv-ver').value) || s.versions[0]; };
+    function vers() {
+      const s = style(), keep = $('pv-ver').value;
+      $('pv-ver').innerHTML = s.versions.filter(v => v.key).map(v => `<option value="${v.key}">${v.name.replace(/[<>&"]/g, '')}</option>`).join('');
+      if (s.versions.some(v => v.key === keep)) $('pv-ver').value = keep;
+    }
+    function show() {
+      const s = style(), m = ver().mockups || {}, names = Object.keys(m);
+      if (!names.includes(color)) color = names.includes('Black') ? 'Black' : names[0] || '';
+      $('pv-sw').innerHTML = names.map(c => `<button type="button" title="${c}" aria-label="${c}" aria-pressed="${c === color}" style="background:${s.hex[c] || '#ccc'}" data-c="${c}"></button>`).join('');
+      $('pv-color-name').textContent = color || '—';
+      const img = $('pv-img');
+      if (color && m[color]) { img.src = m[color]; img.hidden = false; $('pv-empty').hidden = true; }
+      else { img.hidden = true; $('pv-empty').hidden = false; }
+    }
+    $('pv-sw').addEventListener('click', e => { const b = e.target.closest('button[data-c]'); if (b) { color = b.dataset.c; show(); } });
+    $('pv-style').addEventListener('change', () => { vers(); show(); });
+    $('pv-ver').addEventListener('change', show);
+    $('pv-update').addEventListener('click', async () => {
+      const btn = $('pv-update'); btn.disabled = true; $('pv-busy').hidden = false; $('pv-msg').textContent = '';
+      try {
+        const body = new URLSearchParams({ blank: $('pv-style').value, x: $('ps-x').value, y: $('ps-y').value, scale: $('ps-scale').value });
+        const r = await fetch(location.pathname.replace(/\/styles$/, '/preview'), { method: 'POST', body });
+        const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Printify didn\'t answer.');
+        const s = style(); s.versions = j.versions; vers(); show();
+        $('pv-msg').textContent = 'Updated. This is what Printify will print.';
+      } catch (e) { $('pv-msg').textContent = e.message; }
+      btn.disabled = false; $('pv-busy').hidden = true;
+    });
+    vers(); show();
+  })();
 
   // each text color's own print file: drop or tap, uploaded right away
   document.querySelectorAll('.ps-vdrop').forEach(box => {

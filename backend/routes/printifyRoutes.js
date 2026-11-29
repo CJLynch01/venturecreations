@@ -20,7 +20,7 @@ import {
 } from "../lib/printify.js";
 
 const router = express.Router();
-router.use(["/printify", "/blanks", "/vinyl-shirts", "/products/:id/styles", "/products/:id/print-file", "/products/:id/text-colors", "/products/:id/design-from-printify", "/approvals"], ensureAdmin);
+router.use(["/printify", "/blanks", "/vinyl-shirts", "/products/:id/styles", "/products/:id/print-file", "/products/:id/text-colors", "/products/:id/design-from-printify", "/products/:id/preview", "/approvals"], ensureAdmin);
 
 const asList = v => (Array.isArray(v) ? v : v == null ? [] : [v]).map(String);
 const errText = e => e?.message || String(e);
@@ -333,6 +333,38 @@ router.post("/products/:id/text-colors", async (req, res) => {
 });
 
 // The main design straight from a design already in Printify (her Etsy store etc.)
+// Exact preview: save the placement, send this style to Printify, and answer with Printify's fresh mockups
+// (Printify draws them from the real print file, placement and shirt, so they show what will be printed)
+router.post("/products/:id/preview", async (req, res) => {
+  try {
+    const product = await Product.findById(req.params.id);
+    if (!product) throw new Error("That shirt isn't there anymore.");
+    const b = req.body || {};
+    const blank = await Blank.findById(b.blank).catch(() => null);
+    if (!blank) throw new Error("Pick a style to preview.");
+    const num = (v, lo, hi, d) => { const n = parseFloat(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+    const pl = product.placement || {};
+    product.placement = { x: num(b.x, 0, 1, pl.x ?? 0.5), y: num(b.y, 0, 1, pl.y ?? 0.4), scale: num(b.scale, 0.05, 1.5, pl.scale ?? 0.8) };
+    if (!product.styles.some(s => String(s.blank) === String(blank._id))) product.styles.push({ blank: blank._id, products: [] });
+    await product.save();
+    const errors = await sendToPrintify(product, { onlyBlank: blank._id });
+    if (errors.length) throw new Error(errors[0]);
+    res.json(previewData(product, blank._id));
+  } catch (e) { res.status(400).json({ error: errText(e) }); }
+});
+
+// Mockups for one style: { versions: [{ key, name, mockups: {color: url} }] } (one entry named "" without text colors)
+function previewData(product, blankId) {
+  const st = product.styles.find(s => String(s.blank) === String(blankId));
+  const asObj = m => (m instanceof Map ? Object.fromEntries(m) : (m || {}));
+  const t = Date.now();
+  const bust = m => Object.fromEntries(Object.entries(asObj(m)).map(([c, u]) => [c, `${u}${u.includes("?") ? "&" : "?"}v=${t}`]));
+  if ((product.versions || []).length) {
+    return { versions: product.versions.map(v => ({ key: v.key, name: v.name, mockups: bust((st?.versions || []).find(x => x.key === v.key)?.mockups) })) };
+  }
+  return { versions: [{ key: "", name: "", mockups: bust(st?.mockups) }] };
+}
+
 router.post("/products/:id/design-from-printify", async (req, res) => {
   const product = await Product.findById(req.params.id).catch(() => null);
   if (!product) return res.redirect("/admin/products");
