@@ -4,7 +4,8 @@
 // Collections are matched against each product's category, tags, season and name (case-insensitive).
 // "Just for fun" catches everything that doesn't match another collection.
 export const COLLECTIONS = [
-  { id: "faith", name: "Mission & faith", match: /mission|christ|faith|jesus|easter|church|scripture/i,
+  // \bchrist\b so "Christmas" doesn't count as faith; Christmas shirts live only in Christmas (see collectionsFor)
+  { id: "faith", name: "Mission & faith", match: /mission|\bchrist\b|faith|jesus|easter|church|scripture|temple|disciple/i,
     blurb: "Custom missionary shirts, P-Day shirts and faith tees for missionaries, families and church groups." },
   { id: "christmas", name: "Christmas", match: /christmas|nativity|wise men/i,
     blurb: "Christmas shirts that keep Christ in the season: the Nativity, the Wise Men and the names of Jesus." },
@@ -24,7 +25,9 @@ export const COLLECTIONS = [
 
 export function collectionsFor(product) {
   const text = [product.category, product.seasonalCategory, product.name, ...(product.tags || [])].join(" ");
-  const ids = COLLECTIONS.filter(c => c.match && c.match.test(text)).map(c => c.id);
+  let ids = COLLECTIONS.filter(c => c.match && c.match.test(text)).map(c => c.id);
+  // A Christmas shirt is a Christmas shirt, even when it's about Jesus (Names of Jesus, Nativity)
+  if (ids.includes("christmas")) ids = ids.filter(id => id !== "faith");
   return ids.length ? ids : ["fun"];
 }
 
