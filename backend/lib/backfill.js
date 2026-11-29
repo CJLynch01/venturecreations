@@ -6,7 +6,11 @@ import { otherStoreDesigns, uploadPreview, syncStyle } from "./printify.js";
 import { isSetUp } from "./offers.js";
 import { missionStyleOf, isPersonalized } from "../config/shop.js";
 
-const STOP = new Set("t shirt shirts tee tees tshirt unisex gift gifts graphic the a an of and for with in on my is this to your women men womens mens".split(" "));
+// Words that show up in lots of titles (and Etsy keywords) don't say which design it is, so they don't count
+const STOP = new Set(("t shirt shirts tee tees tshirt unisex gift gifts graphic the a an of and for with in on my is this to your women men womens mens " +
+  "im it its be didn think thought i you me we us our are was were " +
+  "jesus christ church lds mormon latter saints saint god lord faith christian religious " +
+  "fun funny cute retro vintage cozy design print printed apparel unique perfect comfort colors color new").split(/\s+/));
 const words = s => String(s || "").toLowerCase().replace(/[^a-z0-9áéíóúñ]+/g, " ").split(" ").filter(w => w.length > 1 && !STOP.has(w));
 function score(siteName, title) {
   const a = new Set(words(siteName)), b = new Set(words(title));
