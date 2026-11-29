@@ -15,6 +15,7 @@ import { analyticsData } from "../lib/analytics.js";
 import Visit from "../models/Visit.js";
 import { withSlugs, productPath } from "../lib/seo.js";
 import { CARRIERS, cleanTracking, guessCarrier } from "../lib/tracking.js";
+import { printifyOverview, clearPrintifyCache } from "../lib/printify.js";
 
 const router = express.Router();
 
@@ -301,6 +302,17 @@ router.get("/messages", ensureAdmin, async (req, res) => {
   } catch (err) {
     console.error("Error loading messages:", err);
     res.status(500).send("Failed to load messages.");
+  }
+});
+
+// Printify (read-only for now): stores, the blanks we use, their colors, sizes and costs. ?refresh=1 skips the cache.
+router.get("/printify", ensureAdmin, async (req, res) => {
+  try {
+    if (req.query.refresh === "1") clearPrintifyCache();
+    res.render("admin/printify", { title: "Printify", p: await printifyOverview() });
+  } catch (err) {
+    console.error("Printify page error:", err);
+    res.status(500).send("Couldn't load the Printify page.");
   }
 });
 

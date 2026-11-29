@@ -1,0 +1,47 @@
+<%- include('../partials/v2/head') %>
+<%
+  const money = c => c == null ? '—' : '$' + (c / 100).toFixed(2);
+  const channel = c => ({ etsy: 'Etsy', custom_integration: 'Website (API)', shopify: 'Shopify', disconnected: 'Not connected' })[c] || c;
+%>
+<section class="page gut"><div class="narrow" style="display:grid;gap:18px">
+  <div><a href="/admin" style="font-size:14px">← Admin</a><h1 style="font-size:clamp(30px,4vw,44px)">Printify</h1>
+    <p class="muted">Read-only check of the Printify connection: your stores, the shirts we print on, and what Printify charges. Nothing here changes anything in Printify. <a href="/admin/printify?refresh=1">Refresh</a></p></div>
+
+  <% if (!p.enabled) { %>
+    <p class="card">Not connected. Add <b>PRINTIFY_TOKEN</b> in Render → Environment, then reload this page.</p>
+  <% } else { %>
+    <% if (p.errors.length) { %><div class="card" style="border-left:3px solid #b3261e"><b>Some parts didn't load</b>
+      <ul style="margin:8px 0 0"><% p.errors.forEach(e => { %><li><%= e %></li><% }) %></ul></div><% } %>
+
+    <% if (p.shops.length) { %>
+    <div class="card"><h2 style="margin-top:0">Stores</h2>
+      <div class="tablewrap"><table><thead><tr><th align="left">Store</th><th align="left">Connected to</th><th align="left">ID</th></tr></thead><tbody>
+      <% p.shops.forEach(s => { %><tr><td><%= s.title %></td><td><%= channel(s.channel) %></td><td class="tabnum muted"><%= s.id %></td></tr><% }) %>
+      </tbody></table></div>
+      <% if (!p.shops.some(s => s.channel === 'custom_integration')) { %><p class="muted" style="margin-bottom:0">No website (API) store yet. Website orders should go to their own store, separate from Etsy.</p><% } %>
+    </div>
+    <% } %>
+
+    <% p.blanks.forEach(b => { %>
+    <div class="card"><h2 style="margin-top:0"><%= b.label %></h2>
+      <% if (!b.found) { %><p class="muted">Not found in Printify's catalog.</p>
+      <% } else if (!b.provider) { %><p class="muted">Monster Digital doesn't print this one. Print shops that do: <%= (b.providerNames || []).join(', ') || 'none' %>.</p>
+      <% } else { %>
+        <p class="muted" style="margin-top:0"><%= b.title %> · printed by <%= b.provider.title %> · <%= b.colors.length %> colors · sizes <%= b.sizes.join(', ') %> · <%= b.products %> of your products use it</p>
+        <% if (b.costs.length) { %>
+          <div class="tablewrap"><table style="max-width:420px"><thead><tr><th align="left">Size</th><th align="right">Printify cost</th></tr></thead><tbody>
+          <% b.costs.forEach(c => { %><tr><td><%= c.size %></td><td align="right" class="tabnum"><%= money(c.cost) %></td></tr><% }) %>
+          </tbody></table></div>
+        <% } else { %><p class="muted">No costs yet: none of your products use this shirt with Monster Digital.</p><% } %>
+        <% if (b.shipping) { %><p class="muted">Shipping in the US: <%= money(b.shipping.first) %> first shirt, <%= money(b.shipping.additional) %> each extra<%= b.shipping.handlingDays ? ` · about ${b.shipping.handlingDays} days to print` : '' %>.</p><% } %>
+        <details><summary>All <%= b.colors.length %> colors</summary>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
+          <% b.colors.forEach(c => { %><span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;border:1px solid var(--line);padding:4px 8px">
+            <% if (b.hex && b.hex[c]) { %><i style="width:14px;height:14px;display:inline-block;border:1px solid #0002;background:<%= b.hex[c] %>"></i><% } %><%= c %></span><% }) %>
+          </div></details>
+      <% } %>
+    </div>
+    <% }) %>
+  <% } %>
+</div></section>
+<%- include('../partials/v2/foot') %>
