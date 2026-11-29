@@ -19,7 +19,7 @@ import BlogPost from "./models/BlogPost.js";
 
 // Shop settings and cart
 import * as SHOP from "./config/shop.js";
-import { cartCount, clearCart } from "./lib/cart.js";
+import { cartCount, clearCart, addItem } from "./lib/cart.js";
 import { seasonMiddleware, seasonFirst } from "./config/seasons.js";
 import { trackingFor, CARRIERS } from "./lib/tracking.js";
 import { trackVisits, recordView } from "./lib/analytics.js";
@@ -41,6 +41,7 @@ import blogRoutes from "./routes/blog.js";
 import contactFormRoutes from "./routes/contactForm.js";
 import webhookRoutes from "./routes/webhook.js";
 import { isSetUp, offerFor, loadContext, fromPrice } from "./lib/offers.js";
+import { variantsOf } from "./lib/variants.js";
 import { startShipmentChecks } from "./lib/printifyOrders.js";
 import { tidyBlankNames } from "./lib/printify.js";
 import rateLimit from "express-rate-limit";
@@ -274,20 +275,35 @@ app.get("/terms", (req, res) => {
   res.render("terms", { title: "Terms & conditions", page: "terms" });
 });
 
-// Checkout link for the Facebook and Instagram shop. Meta sends ?products=<shirt id>:<qty>,... (the ids from
-// /feeds/products.xml). Shirts need a size and color first, so one shirt opens its page; several show a short list.
+// Checkout link for the Facebook and Instagram shop. Meta sends ?products=<item id>:<qty>,... using the ids in
+// /feeds/products.xml: a size/color id goes straight into the cart; a whole-shirt id (or a personalized shirt)
+// needs choices, so it opens the shirt's page (one) or a short list (several).
 app.get("/meta-checkout", async (req, res) => {
   const origin = /instagram/i.test(String(req.query.cart_origin || "")) ? "instagram" : "facebook";
   if (req.session) req.session.social = { ref: origin === "instagram" ? "Instagram" : "Facebook", at: Date.now() };
-  const wanted = String(req.query.products || "").split(",").map(s => s.trim().split(":")).filter(([id]) => /^[a-f0-9]{24}$/i.test(id))
-    .slice(0, 20).map(([id, q]) => ({ id, qty: Math.max(1, Math.min(99, parseInt(q, 10) || 1)) }));
-  const found = wanted.length ? withSlugs(await Product.find({ _id: { $in: wanted.map(w => w.id) } }).lean()) : [];
+  const wanted = String(req.query.products || "").split(",").map(s => s.trim().split(":"))
+    .filter(([id]) => /^[a-f0-9]{24}(-[a-f0-9]{10})?$/i.test(id)).slice(0, 20)
+    .map(([id, q]) => ({ id, pid: id.slice(0, 24), qty: Math.max(1, Math.min(99, parseInt(q, 10) || 1)) }));
+  const found = wanted.length ? withSlugs(await Product.find({ _id: { $in: [...new Set(wanted.map(w => w.pid))] } })) : [];
+  const ctx = found.some(isSetUp) ? await loadContext(found.filter(isSetUp)) : null;
   const tag = `utm_source=${origin}&utm_medium=shop`;
-  const items = wanted.map(w => ({ ...w, product: found.find(p => String(p._id) === w.id) })).filter(i => i.product)
-    .map(i => ({ ...i, url: `${productPath(i.product)}?${tag}` }));
-  if (items.length === 1) return res.redirect(items[0].url);
+  const choose = [];
+  let added = 0;
+  for (const w of wanted) {
+    const p = found.find(x => String(x._id) === w.pid);
+    if (!p) continue;
+    const v = w.id.length > 24 && !SHOP.isPersonalized(p) && !SHOP.missionStyleOf(p)
+      ? variantsOf(p, isSetUp(p) ? offerFor(p, ctx) : []).find(x => x.id === w.id) : null;
+    if (v) {
+      try { await addItem(req, { productId: p._id, style: v.style, version: v.version, color: v.color, size: v.size, quantity: w.qty }); added++; continue; }
+      catch (e) { /* no longer for sale as sent: let them choose */ }
+    }
+    choose.push({ ...w, product: p, url: `${productPath(p)}?${tag}` });
+  }
+  if (!choose.length && added) return res.redirect(`/cart?${tag}`);
+  if (!added && choose.length === 1) return res.redirect(choose[0].url);
   res.locals.seo.noindex = true;
-  res.render("metaCheckout", { title: "Finish your order", items });
+  res.render("metaCheckout", { title: "Finish your order", items: choose, added });
 });
 
 // Search Bar
@@ -364,27 +380,37 @@ app.get("/feeds/products.xml", async (req, res) => {
   const x = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const pic = src => /^https?:\/\//.test(src) ? src : site + (src.startsWith("/") ? src : "/" + src);
   const products = (await allProducts()).filter(p => (p.images || []).length && (p.displayPrice ?? p.price) > 0 && !SHOP.missionStyleOf(p));
-  const items = products.map(p => {
+  // One item per buyable size/color/style/ink, grouped by shirt (item_group_id), so shops can show the choices
+  // and send the exact one back to /meta-checkout
+  const items = products.flatMap(p => {
     const coll = SHOP.COLLECTIONS.filter(c => p.collections.includes(c.id)).map(c => c.name);
-    const colors = (p.offerColors || p.colors || []).slice(0, 3);
-    return `  <item>
-    <g:id>${x(p._id)}</g:id>
+    const common = (v) => `
     <title>${x(p.name + " T-Shirt")}</title>
     <description>${x(productSummary(p))}</description>
     <link>${x(site + productPath(p))}</link>
-    <g:image_link>${x(pic(p.images[0]))}</g:image_link>
-${p.images.slice(1, 10).map(src => `    <g:additional_image_link>${x(pic(src))}</g:additional_image_link>`).join("\n")}
+    <g:image_link>${x(pic(v.image || p.images[0]))}</g:image_link>
+${[...(v.image ? p.images.slice(0, 9) : p.images.slice(1, 10))].map(src => `    <g:additional_image_link>${x(pic(src))}</g:additional_image_link>`).join("\n")}
     <g:availability>in stock</g:availability>
     <g:condition>new</g:condition>
-    <g:price>${Number(p.displayPrice ?? p.price).toFixed(2)} USD</g:price>
+    <g:price>${Number(v.price).toFixed(2)} USD</g:price>
     <g:brand>Venture Creations</g:brand>
     <g:google_product_category>212</g:google_product_category>
     <g:product_type>${x(["Shirts", ...coll].join(" > "))}</g:product_type>
-    ${colors.length ? `<g:color>${x(colors.join("/"))}</g:color>` : ""}
     <g:age_group>adult</g:age_group>
     <g:gender>unisex</g:gender>
-    <g:identifier_exists>no</g:identifier_exists>
-  </item>`;
+    <g:identifier_exists>no</g:identifier_exists>`;
+    const vs = variantsOf(p, p.offer || []);
+    if (!vs.length) return [`  <item>
+    <g:id>${x(p._id)}</g:id>${common({ price: p.displayPrice ?? p.price })}
+  </item>`];
+    return vs.map(v => `  <item>
+    <g:id>${x(v.id)}</g:id>
+    <g:item_group_id>${x(p._id)}</g:item_group_id>${common(v)}
+    ${v.color ? `<g:color>${x(v.color)}</g:color>` : ""}
+    ${v.size ? `<g:size>${x(v.size)}</g:size>` : ""}
+    ${v.styleName ? `<g:custom_label_0>${x(v.styleName)}</g:custom_label_0>` : ""}
+    ${v.versionName ? `<g:pattern>${x(v.versionName + " ink")}</g:pattern>` : ""}
+  </item>`);
   });
   res.type("application/xml").set("Cache-Control", "public, max-age=3600").send(`<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel>

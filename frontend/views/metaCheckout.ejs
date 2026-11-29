@@ -2,6 +2,7 @@
 <section class="page gut"><div class="narrow" style="display:grid;gap:20px">
   <div><div class="eyebrow">Almost there</div><h1 style="font-size:clamp(32px,5vw,50px)">Pick your <em>size and color</em></h1>
     <p class="muted" style="font-size:18px">Every shirt is made to order, so choose the size and color for each one, add it to your cart, then check out.</p></div>
+  <% if (added) { %><p class="ok"><%= added %> shirt<%= added === 1 ? ' is' : 's are' %> already in your cart. Choose the rest below.</p><% } %>
   <% if (!items.length) { %><p class="card">We couldn't find those shirts. <a href="/shop">See all shirts</a></p><% } %>
   <div style="display:grid;gap:10px">
     <% items.forEach(it => { %>
