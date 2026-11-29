@@ -362,14 +362,45 @@ async function applyPrice(productId, price) {
   await product.save();
 }
 
+// What the shop offers, from the Edit page: shirt colors and sizes per printed style, out of what's built in Printify.
+// Only the shop changes; nothing is sent to Printify (that's Styles & printing).
+const builtOf = (st, bl) => {
+  const ids = new Set([...(st.products || []), ...(st.versions || []).flatMap(v => v.products || [])].flatMap(p => p.variantIds || []));
+  const vs = (bl.variants || []).filter(v => ids.has(v.id));
+  return { colors: (bl.colors || []).filter(c => vs.some(v => v.color === c)), sizes: (bl.sizes || []).filter(z => vs.some(v => v.size === z)) };
+};
+async function applyShopChoices(productId, b) {
+  const product = await Product.findById(productId);
+  if (!product || !(product.styles || []).length) return;
+  const blanks = await Blank.find({ _id: { $in: product.styles.map(s => s.blank) } }).lean();
+  const asArr = v => (Array.isArray(v) ? v : v == null ? [] : [v]).map(String);
+  for (const st of product.styles) {
+    const bl = blanks.find(x => String(x._id) === String(st.blank));
+    if (!bl || b[`eShown_${bl._id}`] !== "1") continue;
+    const built = builtOf(st, bl);
+    const colors = asArr(b[`ecolors_${bl._id}`]).filter(c => built.colors.includes(c));
+    const sizes = asArr(b[`esizes_${bl._id}`]).filter(z => built.sizes.includes(z));
+    if (!colors.length || !sizes.length) continue;       // the page asks for at least one of each
+    st.shopColors = colors.length === built.colors.length ? [] : colors;   // everything built = no limit
+    st.shopSizes = sizes.length === built.sizes.length ? [] : sizes;
+  }
+  product.markModified("styles");
+  await product.save();
+}
+
 async function renderProductForm(res, product, error = "") {
   const categories = (await Product.distinct("category")).flatMap(c => list(c)).filter((x, i, a) => a.indexOf(x) === i).sort();
   // Colors, sizes and prices live on Styles & printing now; the edit page shows a summary of them
-  const blanks = (product.styles || []).length ? await Blank.find({ _id: { $in: product.styles.map(s => s.blank) } }, { name: 1, colors: 1, sizes: 1 }).lean() : [];
+  const blanks = (product.styles || []).length ? await Blank.find({ _id: { $in: product.styles.map(s => s.blank) } }, { name: 1, colors: 1, sizes: 1, allColors: 1, variants: 1 }).lean() : [];
+  // the shop's choices, out of what's built in Printify for each style
   const printed = (product.styles || []).map(st => {
     const b = blanks.find(x => String(x._id) === String(st.blank)); if (!b) return null;
-    const sent = (st.products || []).length || (st.versions || []).some(v => (v.products || []).length);
-    return { name: b.name, colors: (st.colors || []).length || (b.colors || []).length, sizes: (st.sizes || []).length ? st.sizes : (b.sizes || []), sent };
+    const built = builtOf(st, b);
+    const hex = Object.fromEntries((b.allColors || []).map(c => [c.title, c.hex]));
+    return { id: String(b._id), name: b.name, sent: built.colors.length > 0,
+      allColors: built.colors.map(c => ({ name: c, hex: hex[c] || "#cccccc" })),
+      on: (st.shopColors || []).length ? built.colors.filter(c => st.shopColors.includes(c)) : built.colors,
+      allSizes: built.sizes, sizesOn: (st.shopSizes || []).length ? built.sizes.filter(z => st.shopSizes.includes(z)) : built.sizes };
   }).filter(Boolean);
   res.status(error ? 400 : 200).render("admin/productForm", {
     title: product._id ? `Edit ${product.name}` : "Add a shirt", product, error, printed,
@@ -432,6 +463,7 @@ router.post("/products/edit/:id", ensureAdmin, async (req, res) => {
     // printing is kept until this price is changed again.
     const unpriced = (before?.styles || []).some(st => !Object.keys(st.prices || {}).length);
     if (!before || before.price !== p.price || unpriced) await applyPrice(req.params.id, p.price);
+    await applyShopChoices(req.params.id, req.body);
     res.redirect("/admin/products?saved=updated");
   } catch (err) {
     console.error("Error updating product:", err);

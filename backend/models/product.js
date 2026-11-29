@@ -46,6 +46,10 @@ const productSchema = new mongoose.Schema({
     prices: { type: Map, of: Number, default: {} },                // this design's own price per size (cents); empty = the blank's price
     colors: { type: [String], default: [] },                       // this design's colors on this blank; empty = all of the blank's colors
     sizes: { type: [String], default: [] },                        // this design's sizes on this blank; empty = all of the blank's sizes
+    // What the shop offers, set on the Edit page, out of what's built in Printify (empty = everything built).
+    // Separate from the two above, which decide what gets built in Printify on Styles & printing.
+    shopColors: { type: [String], default: [] },
+    shopSizes: { type: [String], default: [] },
     syncedAt: Date,
     error: String,
   }],

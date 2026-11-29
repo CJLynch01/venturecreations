@@ -51,9 +51,23 @@
       <% (product.sizes || []).forEach(z => { %><input type="hidden" name="sizes" value="<%= z %>"><% }) %>
       <% (product.colors || []).forEach(c => { %><input type="hidden" name="colors" value="<%= c %>"><% }) %>
       <% if (printed.some(p => p.sent)) { %>
-        <ul style="margin:0;padding-left:18px;display:grid;gap:4px">
-          <% printed.forEach(p => { %><li><b><%= p.name %></b>: <%= p.colors %> colors · <%= p.sizes.join(', ') %><%= p.sent ? '' : ' (not sent to Printify yet)' %></li><% }) %>
-        </ul>
+        <p class="muted" style="margin:0;font-size:14px">What customers can pick. Tap a color or size to turn it off or on for the shop; it changes when you save. (What Printify makes is set on Styles &amp; printing.)</p>
+        <% printed.filter(p => p.sent).forEach(p => { %>
+          <div class="pf-style" data-style="<%= p.id %>">
+            <input type="hidden" name="eShown_<%= p.id %>" value="1">
+            <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+              <b><%= p.name %></b>
+              <span><span class="muted" style="font-size:13px" data-count><%= p.on.length %> of <%= p.allColors.length %> colors</span>
+                <button class="btn ghost" type="button" data-all style="padding:6px 10px">All</button> <button class="btn ghost" type="button" data-none style="padding:6px 10px">None</button></span>
+            </div>
+            <div class="pf-swatches">
+              <% p.allColors.forEach(c => { %><label title="<%= c.name %>"><input type="checkbox" name="ecolors_<%= p.id %>" value="<%= c.name %>" <%= p.on.includes(c.name) ? 'checked' : '' %>><i style="background:<%= c.hex %>"></i><span><%= c.name %></span></label><% }) %>
+            </div>
+            <div class="pf-sizes"><span class="muted" style="font-size:13px">Sizes:</span>
+              <% p.allSizes.forEach(z => { %><label><input type="checkbox" name="esizes_<%= p.id %>" value="<%= z %>" <%= p.sizesOn.includes(z) ? 'checked' : '' %>><span><%= z %></span></label><% }) %>
+            </div>
+          </div>
+        <% }) %>
       <% } else { %>
         <p class="muted" style="margin:0">This shirt isn't set up for printing yet<%= (product.colors || []).length ? ` (it's still selling in ${product.colors.length} color${product.colors.length === 1 ? '' : 's'} the old way)` : '' %>. Add its design file on Styles &amp; printing.</p>
       <% } %>
@@ -91,4 +105,35 @@
   <% } %>
 </div></section>
 <script src="/scripts/admin-photos.js" defer></script>
+<style>
+  .pf-style{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:12px;margin-top:6px}
+  .pf-swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}
+  .pf-swatches label,.pf-sizes label{display:flex;gap:8px;align-items:center;border:1px solid var(--line);padding:6px 8px;cursor:pointer;font-size:13px;background:var(--card);user-select:none}
+  .pf-swatches input,.pf-sizes input{position:absolute;opacity:0;pointer-events:none}
+  .pf-swatches i{flex:none;width:20px;height:20px;border-radius:50%;border:1px solid #0003}
+  .pf-swatches label:has(input:not(:checked)){opacity:.4;text-decoration:line-through}
+  .pf-swatches label:has(input:checked){border-color:var(--ink)}
+  .pf-swatches label:has(input:focus-visible),.pf-sizes label:has(input:focus-visible){outline:2px solid var(--brand)}
+  .pf-sizes{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .pf-sizes label{font-weight:700;padding:6px 12px}
+  .pf-sizes label:has(input:checked){background:var(--ink);color:#fff;border-color:var(--ink)}
+</style>
+<script>
+// Shop colors and sizes: All / None, the "N of M" count, and at least one of each before saving
+(() => {
+  const styles = [...document.querySelectorAll('.pf-style')];
+  styles.forEach(s => {
+    const boxes = () => [...s.querySelectorAll('input[name^="ecolors_"]')];
+    const count = () => { s.querySelector('[data-count]').textContent = `${boxes().filter(i => i.checked).length} of ${boxes().length} colors`; };
+    s.querySelector('[data-all]').addEventListener('click', () => { boxes().forEach(i => i.checked = true); count(); });
+    s.querySelector('[data-none]').addEventListener('click', () => { boxes().forEach(i => i.checked = false); count(); });
+    s.addEventListener('change', count);
+  });
+  const form = document.getElementById('productForm');
+  if (form) form.addEventListener('submit', e => {
+    const bad = styles.find(s => !s.querySelector('input[name^="ecolors_"]:checked') || !s.querySelector('input[name^="esizes_"]:checked'));
+    if (bad) { e.preventDefault(); alert('Leave at least one color and one size on for ' + bad.querySelector('b').textContent + '.'); bad.scrollIntoView({ block: 'center' }); }
+  });
+})();
+</script>
 <%- include('../partials/v2/foot') %>
