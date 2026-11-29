@@ -399,13 +399,21 @@ ${[...(v.image ? p.images.slice(0, 9) : p.images.slice(1, 10))].map(src => `    
     <g:age_group>adult</g:age_group>
     <g:gender>unisex</g:gender>
     <g:identifier_exists>no</g:identifier_exists>`;
-    const vs = variantsOf(p, p.offer || []);
+    // FEED_VARIANTS=1 lists every size/color as its own item; off by default (2026-11-30, back to one item per shirt:
+    // shoppers pick size and color on the shirt's page)
+    const vs = process.env.FEED_VARIANTS === "1" ? variantsOf(p, p.offer || []) : [];
     if (!vs.length) return [`  <item>
     <g:id>${x(p._id)}</g:id>${common({ price: p.displayPrice ?? p.price })}
+    ${(p.offerColors || p.colors || []).length ? `<g:color>${x((p.offerColors || p.colors).slice(0, 3).join("/"))}</g:color>` : ""}
   </item>`];
+    // Shops need every color/size/ink in a group to be different, and style isn't one of their choices:
+    // a shirt offered in two styles becomes one product per style ("... T-Shirt – Comfort Colors 1717")
+    const styles = [...new Set(vs.map(v => v.style))];
+    const group = v => styles.length > 1 ? `${p._id}-${v.style ? v.style.slice(-6) : "x"}` : String(p._id);
+    const titled = v => styles.length > 1 && v.styleName ? `${p.name} T-Shirt – ${v.styleName}` : `${p.name} T-Shirt`;
     return vs.map(v => `  <item>
     <g:id>${x(v.id)}</g:id>
-    <g:item_group_id>${x(p._id)}</g:item_group_id>${common(v)}
+    <g:item_group_id>${x(group(v))}</g:item_group_id>${common(v).replace(`<title>${x(p.name + " T-Shirt")}</title>`, `<title>${x(titled(v))}</title>`)}
     ${v.color ? `<g:color>${x(v.color)}</g:color>` : ""}
     ${v.size ? `<g:size>${x(v.size)}</g:size>` : ""}
     ${v.styleName ? `<g:custom_label_0>${x(v.styleName)}</g:custom_label_0>` : ""}
