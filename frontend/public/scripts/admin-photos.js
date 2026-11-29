@@ -55,12 +55,31 @@ document.querySelectorAll("[data-photos]").forEach(box => {
     refresh();
   });
 
+  // Big photos (phone, Canva exports) are shrunk here before uploading: 2400 px on the long side is still sharp on
+  // the site and keeps each photo a few MB. See-through PNGs stay see-through (saved as WebP).
+  const MAX_SIDE = 2400;
+  async function shrink(f) {
+    if (f.type === "image/gif") return f;
+    let img;
+    try { img = await createImageBitmap(f); } catch (e) { return f; }
+    const scale = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
+    if (scale === 1 && f.size <= 4 * 1024 * 1024) return f;           // already small enough
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise(ok => c.toBlob(ok, "image/webp", 0.88));
+    if (!blob) return f;
+    return new File([blob], f.name.replace(/\.\w+$/, "") + ".webp", { type: "image/webp" });
+  }
+
   async function upload(files) {
     files = [...files].filter(f => /^image\/(jpeg|png|webp|gif)$/.test(f.type));
     if (!files.length) return say("Pick JPG, PNG or WebP photos.");
     if (box.dataset.enabled === "false") return say("Uploading needs the AWS keys in Render. Paste a photo link for now.");
-    const big = files.find(f => f.size > 12 * 1024 * 1024);
-    if (big) return say(`${big.name} is over 12 MB. Export it smaller and try again.`);
+    if (files.some(f => f.size > 4 * 1024 * 1024)) say("Making big photos smaller…");
+    files = await Promise.all(files.map(shrink));
+    const big = files.find(f => f.size > 25 * 1024 * 1024);
+    if (big) return say(`${big.name} is still too big. Export it smaller and try again.`);
     const body = new FormData();
     const nameField = document.querySelector(box.dataset.folder || "");
     body.append("folder", nameField ? nameField.value : "");

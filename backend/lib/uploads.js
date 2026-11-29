@@ -28,7 +28,7 @@ export const uploadsEnabled = () => Boolean(bucket() || process.env.TEST_SITE);
 
 export const photoUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 12 * 1024 * 1024, files: 12 },
+  limits: { fileSize: 25 * 1024 * 1024, files: 12 },   // the admin page shrinks big photos first; this is a backstop
   fileFilter: (req, file, cb) => cb(null, Boolean(TYPES[file.mimetype])),
 }).array("photos", 12);
 
