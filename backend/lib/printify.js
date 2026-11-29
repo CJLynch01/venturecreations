@@ -82,12 +82,13 @@ export const TYPES = [
 ];
 export const typeLabel = k => TYPES.find(t => t.key === k)?.label || "Other";
 // Printify writes some brands with a plus ("Bella+Canvas"); show them the way the shop writes them ("Bella Canvas")
-export const brandName = s => String(s || "").replace(/\s*\+\s*/g, " ").trim();
+// ("Comfort Colors® Print on Demand" -> "Comfort Colors")
+export const brandName = s => String(s || "").replace(/\s*\+\s*/g, " ").replace(/[®™]/g, "").replace(/\s*print on demand\s*/i, " ").replace(/\s+/g, " ").trim();
 
 // Blanks saved before brandName existed: "Bella+Canvas 3001" -> "Bella Canvas 3001" (runs once at start-up)
 export async function tidyBlankNames() {
   const { default: Blank } = await import("../models/Blank.js");
-  for (const b of await Blank.find({ $or: [{ brand: /\+/ }, { name: /\+/ }] })) {
+  for (const b of await Blank.find({ brand: /\+|®|™|print on demand/i })) {
     const nice = brandName(b.brand);
     if (b.brand && b.name.includes(b.brand)) b.name = b.name.replace(b.brand, nice);
     b.brand = nice;

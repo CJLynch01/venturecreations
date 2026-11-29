@@ -10,7 +10,8 @@ import { missionStyleOf, isPersonalized } from "../config/shop.js";
 const STOP = new Set(("t shirt shirts tee tees tshirt unisex gift gifts graphic the a an of and for with in on my is this to your women men womens mens " +
   "im it its be didn think thought i you me we us our are was were " +
   "jesus christ church lds mormon latter saints saint god lord faith christian religious " +
-  "fun funny cute retro vintage cozy design print printed apparel unique perfect comfort colors color new").split(/\s+/));
+  "fun funny cute retro vintage cozy design print printed apparel unique perfect comfort colors color new " +
+  "colorful halloween christmas holiday fall autumn spooky floral flowers collection copy night season seasonal").split(/\s+/));
 const words = s => String(s || "").toLowerCase().replace(/[^a-z0-9áéíóúñ]+/g, " ").split(" ").filter(w => w.length > 1 && !STOP.has(w));
 function score(siteName, title) {
   const a = new Set(words(siteName)), b = new Set(words(title));
@@ -29,9 +30,18 @@ export async function backfillPlan() {
     || blanks.find(b => b.blueprintId === d.blueprintId) || null;
   const rows = products.map(p => {
     const ranked = designs.map(d => ({ d, s: score(p.name, d.title) })).sort((x, y) => y.s - x.s);
-    const best = ranked[0] && ranked[0].s >= 0.5 ? ranked[0].d : null;
-    return { product: p, custom: isCustom(p), setUp: isSetUp(p), best, blank: best ? blankFor(best) : null };
+    const top = ranked[0] && ranked[0].s >= 0.5 ? ranked[0] : null;
+    return { product: p, custom: isCustom(p), setUp: isSetUp(p), best: top?.d || null, s: top?.s || 0 };
   });
+  // One Printify design belongs to one shirt: the closest match keeps it, a tie keeps it for nobody (she picks)
+  const byDesign = new Map();
+  rows.filter(r => r.best && !r.custom && !r.setUp).forEach(r => { const k = r.best.id; byDesign.set(k, [...(byDesign.get(k) || []), r]); });
+  for (const group of byDesign.values()) {
+    const top = Math.max(...group.map(r => r.s));
+    const winners = group.filter(r => r.s === top);
+    group.forEach(r => { if (winners.length > 1 || r.s < top) r.best = null; });
+  }
+  rows.forEach(r => { r.blank = r.best ? blankFor(r.best) : null; });
   return { rows, designs: designs.map(d => ({ ...d, blank: blankFor(d) })), blanks };
 }
 

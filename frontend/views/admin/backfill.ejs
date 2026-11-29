@@ -53,20 +53,51 @@
           <img src="<%= r.best.mockup %>" alt="Printify mockup" loading="lazy">
         </div>
       <% }) %>
-      <% if (groups.ready.length) { %>
+      <% const pickable = plan.designs.filter(d => d.blank); %>
+      <% if (groups.noDesign.length && pickable.length) { %>
+        <h2 style="margin:18px 0 0">Pick a design by hand <span class="muted" style="font-size:16px">(optional)</span></h2>
+        <p class="muted" style="margin:0 0 6px;font-size:14px">No sure match was found for these. If one of them is a design you have in Printify, pick it; otherwise leave it on "not in Printify" and drop its print file in on its Styles page.</p>
+        <% groups.noDesign.forEach(r => { const p = r.product; %>
+          <div class="bf-row bf-hand">
+            <input type="checkbox" name="do" value="<%= p._id %>" aria-label="Set up <%= p.name %>">
+            <img src="<%= (p.images || [])[0] || '' %>" alt="">
+            <span><b><%= p.name %></b><small>now $<%= Number(p.price || 0).toFixed(2) %> · <a href="/admin/products/<%= p._id %>/styles">Styles page</a></small>
+              <label class="bf-keep"><input type="checkbox" name="keep_<%= p._id %>" value="1" checked> keep $<%= Number(p.price || 0).toFixed(2) %></label></span>
+            <span><select name="design_<%= p._id %>" aria-label="Printify design for <%= p.name %>"><option value="">— not in Printify —</option><%- pickable.map(d => opt(d, false)).join('') %></select><small>&nbsp;</small></span>
+            <img alt="" loading="lazy" data-mock hidden>
+          </div>
+        <% }) %>
+        <script type="application/json" id="bf-mocks"><%- JSON.stringify(Object.fromEntries(pickable.map(d => [d.id, d.mockup]))).replace(/</g, '\\u003c') %></script>
+      <% } %>
+      <% if (groups.ready.length || groups.noDesign.length) { %>
         <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px">
           <button class="btn" type="submit" <%= job.running ? 'disabled' : '' %>>Set up checked shirts</button>
           <span class="muted" style="font-size:13px">Creates them in the website's Printify store (about 10–20 seconds each). Nothing is ordered or charged.</span>
         </div>
       <% } %>
     </form>
+    <script>
+    // Picking a design by hand ticks the shirt and shows that design's mockup
+    (() => {
+      const el = document.getElementById('bf-mocks'); if (!el) return;
+      const mocks = JSON.parse(el.textContent);
+      document.querySelectorAll('.bf-hand').forEach(row => {
+        const sel = row.querySelector('select'), box = row.querySelector('input[name=do]'), img = row.querySelector('[data-mock]');
+        sel.addEventListener('change', () => { box.checked = !!sel.value; img.hidden = !sel.value; if (sel.value) img.src = mocks[sel.value] || ''; });
+      });
+      // the dropdowns of matched shirts update their mockup too
+      document.querySelectorAll('.bf-row:not(.bf-hand) select').forEach(sel => sel.addEventListener('change', () => {
+        const img = sel.closest('.bf-row').querySelector('img:last-of-type'); if (mocks[sel.value]) img.src = mocks[sel.value];
+      }));
+    })();
+    </script>
 
     <% if (groups.noBlank.length) { %>
       <div class="card" style="display:grid;gap:8px"><h2 style="margin:0">Need a blank first <span class="muted" style="font-size:16px">(<%= groups.noBlank.length %>)</span></h2>
         <p class="muted" style="margin:0;font-size:14px">Their Printify design is on a shirt you haven't added under <a href="/admin/blanks">Blanks</a> yet (often Comfort Colors 1717). Add it, then come back.</p>
         <div class="bf-list"><% groups.noBlank.forEach(r => { %><span><%= r.product.name %> <span class="muted">· <%= r.best.title.slice(0, 40) %></span></span><% }) %></div></div>
     <% } %>
-    <% if (groups.noDesign.length) { %>
+    <% if (groups.noDesign.length && !plan.designs.some(d => d.blank)) { %>
       <div class="card" style="display:grid;gap:8px"><h2 style="margin:0">No design in Printify <span class="muted" style="font-size:16px">(<%= groups.noDesign.length %>)</span></h2>
         <p class="muted" style="margin:0;font-size:14px">These need their print file dropped in by hand. Tap one to open its Styles page.</p>
         <div class="bf-list"><% groups.noDesign.forEach(r => { %><a href="/admin/products/<%= r.product._id %>/styles"><%= r.product.name %></a><% }) %></div></div>
