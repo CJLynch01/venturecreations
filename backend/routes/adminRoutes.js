@@ -2,6 +2,7 @@
 import express from "express";
 import { toPostList } from "../lib/social.js";
 import { enabledPlatforms } from "./socialRoutes.js";
+import { META_LINKS } from "../config/social.js";
 import Product from "../models/product.js";
 import Blank from "../models/Blank.js";
 import { vinylShirts } from "../lib/offers.js";
@@ -33,7 +34,7 @@ router.get("/", ensureAdmin, async (req, res) => {
       const list = toPostList(products, await enabledPlatforms());
       social = { count: list.length, next: list.slice(0, 5) };
     } catch (e) { console.error("Social card:", e); }
-    res.render("admin/admin", { title: "Dashboard", d: await dashboardData(), page: "admin", social });
+    res.render("admin/admin", { title: "Dashboard", d: await dashboardData(), page: "admin", social, metaLinks: META_LINKS });
   } catch (error) {
     console.error("Admin page error:", error);
     res.status(500).send("Error loading admin dashboard.");

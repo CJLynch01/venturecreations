@@ -99,6 +99,11 @@
       </section>
 
       <section class="ad-card">
+        <div class="ad-card-head"><h2>Facebook &amp; Instagram</h2></div>
+        <ul class="ad-list"><% metaLinks.forEach(l => { %><li><a href="<%= l.url %>" target="_blank" rel="noopener"><%= l.name %></a> <span class="muted">· <%= l.note %></span></li><% }) %></ul>
+      </section>
+
+      <section class="ad-card">
         <div class="ad-card-head"><h2>To post</h2><a href="/admin/social"><%= social && social.count ? social.count + ' due →' : 'Open →' %></a></div>
         <% if (social && social.next.length) { %><ul class="ad-list"><% social.next.forEach(it => { %><li><a href="/admin/products/<%= it.product._id %>/social#<%= it.platform.key %>"><%= it.product.name %></a> <span class="muted">· <%= it.platform.name %></span></li><% }) %></ul>
         <% } else { %><p class="ad-empty">All caught up.</p><% } %>

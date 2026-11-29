@@ -24,3 +24,14 @@ export const PLATFORM = Object.fromEntries(PLATFORMS.map(p => [p.key, p]));
 
 // Seasonal shirts (Halloween, Christmas...) only come up to post during their season, starting this many days early
 export const SEASON_LEAD_DAYS = 21;
+
+// Meta (Facebook + Instagram) places for the admin dashboard, opened in the Venture Creations business portfolio
+export const META_BUSINESS_ID = "2887724684958591";
+export const META_LINKS = [
+  { name: "Post & messages", url: `https://business.facebook.com/latest/home?business_id=${META_BUSINESS_ID}`, note: "Business Suite: posts, inbox, comments" },
+  { name: "Shop", url: `https://business.facebook.com/commerce?business_id=${META_BUSINESS_ID}`, note: "Commerce Manager: shop status, orders view" },
+  { name: "Catalog & feed", url: `https://business.facebook.com/commerce?business_id=${META_BUSINESS_ID}`, note: "Catalog → Data sources → Update now" },
+  { name: "Insights", url: `https://business.facebook.com/latest/insights?business_id=${META_BUSINESS_ID}`, note: "reach, views, followers" },
+  { name: "People", url: `https://business.facebook.com/latest/settings/business_users?business_id=${META_BUSINESS_ID}`, note: "who has access" },
+  { name: "Account health", url: `https://business.facebook.com/business-support-home/${META_BUSINESS_ID}/`, note: "restrictions and reviews" },
+];
