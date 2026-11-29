@@ -31,6 +31,37 @@ export async function backfillPlan() {
   return { rows, designs: designs.map(d => ({ ...d, blank: blankFor(d) })), blanks };
 }
 
+// ---- "Update all designs on this blank": send every design on a blank to Printify again ----
+// (after turning colors on or off, or changing prices). Background, one at a time.
+export const resyncJob = { running: false, blankId: "", blankName: "", total: 0, done: 0, current: "", results: [] };
+
+export async function startResync(blankId) {
+  if (resyncJob.running) throw new Error("An update is already running.");
+  const blank = await Blank.findById(blankId);
+  if (!blank) throw new Error("Blank not found.");
+  const products = await Product.find({ "styles.blank": blank._id, "printifyImage.id": { $exists: true } });
+  Object.assign(resyncJob, { running: true, blankId: String(blank._id), blankName: blank.name, total: products.length, done: 0, current: "", results: [] });
+  (async () => {
+    for (const product of products) {
+      resyncJob.current = product.name;
+      const st = product.styles.find(s => String(s.blank) === String(blank._id));
+      try {
+        const r = await syncStyle({ product, blank, imageId: product.printifyImage.id, existing: st.products || [], prices: st.prices || {} });
+        st.products = r.products; st.mockups = r.mockups; st.syncedAt = new Date(); st.error = undefined;
+        resyncJob.results.push({ name: product.name, ok: true });
+      } catch (e) {
+        st.error = e.message;
+        resyncJob.results.push({ name: product.name, ok: false, note: e.message });
+      }
+      product.markModified("styles");
+      await product.save().catch(() => {});
+      resyncJob.done++;
+    }
+    resyncJob.running = false; resyncJob.current = "";
+  })().catch(e => { resyncJob.running = false; resyncJob.results.push({ name: "Update", ok: false, note: e.message }); });
+  return products.length;
+}
+
 // ---- the job (runs in the background; one at a time) ----
 export const job = { running: false, total: 0, done: 0, current: "", results: [], startedAt: null };
 

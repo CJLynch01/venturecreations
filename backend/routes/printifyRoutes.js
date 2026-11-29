@@ -12,7 +12,7 @@ import { vinylShirts } from "../lib/offers.js";
 import Order from "../models/Order.js";
 import { approve, cancelDraft, redoDraft, checkShipments } from "../lib/printifyOrders.js";
 import { orderLabel } from "../lib/orders.js";
-import { backfillPlan, startBackfill, job as backfillJob } from "../lib/backfill.js";
+import { backfillPlan, startBackfill, job as backfillJob, startResync, resyncJob } from "../lib/backfill.js";
 import {
   printifyEnabled, clearPrintifyCache, shops, channelName, websiteShop, setWebsiteShop,
   TYPES, typeLabel, searchCatalog, blueprint, compareShops, shopOptions, checkCosts, costBySize, sortSizes,
@@ -133,9 +133,11 @@ router.get("/blanks/:id", async (req, res) => {
     if (!v.cost || (blank.colors.length && !blank.colors.includes(v.color))) return;
     cost[v.size] = Math.max(cost[v.size] || 0, v.cost);
   });
+  const designCount = await Product.countDocuments({ "styles.blank": blank._id, "printifyImage.id": { $exists: true } });
   res.render("admin/blankEdit", {
     title: blank.name, blank, cost, sizes: sortSizes(blank.allSizes || []), TYPES,
     isNew: req.query.new === "1", saved: req.query.saved === "1", costError: req.query.costError || "", refreshed: req.query.refreshed === "1",
+    designCount, resync: resyncJob.blankId === String(blank._id) ? resyncJob : null,
   });
 });
 
@@ -168,6 +170,13 @@ router.post("/blanks/:id/costs", async (req, res) => {
   try { await fillCosts(blank); res.redirect(`/admin/blanks/${blank._id}?refreshed=1`); }
   catch (e) { res.redirect(`/admin/blanks/${blank._id}?costError=${encodeURIComponent(errText(e))}`); }
 });
+
+// Send every design on this blank to Printify again (new colors, prices) - runs in the background
+router.post("/blanks/:id/resync", async (req, res) => {
+  try { await startResync(req.params.id); res.redirect(`/admin/blanks/${req.params.id}#resync`); }
+  catch (e) { res.redirect(`/admin/blanks/${req.params.id}?costError=${encodeURIComponent(errText(e))}`); }
+});
+router.get("/blanks/:id/resync/status", (req, res) => res.json(resyncJob));
 
 router.post("/blanks/:id/delete", async (req, res) => {
   await Blank.findByIdAndDelete(req.params.id).catch(() => null);

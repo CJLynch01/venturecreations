@@ -26,10 +26,16 @@ export function offerFor(product, ctx) {
   for (const st of product.styles || []) {
     const b = ctx.blanks.get(String(st.blank));
     if (!b || !b.active || !(st.products || []).length) continue;            // only styles that are in Printify
-    const sizes = sortSizes(b.sizes || []).map(size => ({ size, price: mget(st.prices, size) || mget(b.prices, size) })).filter(s => s.price);
-    if (!sizes.length || !(b.colors || []).length) continue;
+    // Only color + size combinations that are really in this design's Printify products can be bought
+    // (a color turned on for the blank later isn't, until the design is sent again)
+    const inPrintify = new Set(st.products.flatMap(p => p.variantIds || []));
+    const has = (color, size) => (b.variants || []).some(v => v.color === color && v.size === size && inPrintify.has(v.id));
+    const priced = sortSizes(b.sizes || []).map(size => ({ size, price: mget(st.prices, size) || mget(b.prices, size) })).filter(s => s.price);
     const hex = Object.fromEntries((b.allColors || []).map(c => [c.title, c.hex]));
-    const colors = b.colors.map(name => ({ name, hex: hex[name] || colorHex(name), photo: mget(st.mockups, name) || "", sizes: sizes.map(s => s.size) }));
+    const colors = (b.colors || []).map(name => ({ name, hex: hex[name] || colorHex(name), photo: mget(st.mockups, name) || "",
+      sizes: priced.filter(s => has(name, s.size)).map(s => s.size) })).filter(c => c.sizes.length);
+    const sizes = priced.filter(s => colors.some(c => c.sizes.includes(s.size)));
+    if (!sizes.length || !colors.length) continue;
     styles.push({ key: String(b._id), name: b.name, type: b.type, how: "printed", colors, sizes,
       days: b.productionDays });
   }

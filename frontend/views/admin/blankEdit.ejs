@@ -29,7 +29,7 @@
 <section class="page gut"><div style="max-width:1000px;margin:0 auto;display:grid;gap:18px">
   <div><a href="/admin/blanks" style="font-size:14px">← Blanks</a></div>
   <% if (isNew) { %><p class="pf-ok" role="status">Added. Now tap the colors you want to sell and check the prices, then Save.</p><% } %>
-  <% if (saved) { %><p class="pf-ok" role="status">Saved.</p><% } %>
+  <% if (saved) { %><p class="pf-ok" role="status">Saved.<%= designCount ? ` If you changed colors, sizes or prices, click "Update all ${designCount} designs" at the bottom so Printify and the shop match.` : '' %></p><% } %>
   <% if (refreshed) { %><p class="pf-ok" role="status">Costs updated from Printify.</p><% } %>
   <% if (costError) { %><p class="card" style="border-left:3px solid #b3261e;margin:0">Couldn't check costs: <%= costError %></p><% } %>
 
@@ -94,6 +94,32 @@
     </div>
   </form>
   <form id="be-delete" action="/admin/blanks/<%= blank._id %>/delete" method="POST"></form>
+
+  <div class="card" id="resync" style="display:grid;gap:10px">
+    <h2 style="margin:0">Designs on this blank <span class="muted" style="font-size:16px">(<%= designCount %>)</span></h2>
+    <p class="muted" style="margin:0;font-size:14px">After turning colors or sizes on or off, or changing prices, send every design on this blank to Printify again. Until then the shop only offers what Printify already has for each design.</p>
+    <% if (resync && (resync.running || resync.results.length)) { %>
+      <div style="display:grid;gap:6px">
+        <div style="height:10px;background:var(--line);overflow:hidden"><i id="rs-bar" style="display:block;height:100%;background:var(--green);width:<%= resync.total ? Math.round(resync.done / resync.total * 100) : 100 %>%"></i></div>
+        <span class="muted" id="rs-now" style="font-size:14px"><%= resync.running ? `${resync.done} of ${resync.total}${resync.current ? ' · now: ' + resync.current : ''}` : `Done: ${resync.results.filter(r => r.ok).length} of ${resync.total} updated` %></span>
+        <% resync.results.filter(r => !r.ok).forEach(r => { %><span style="color:#b3261e;font-size:14px">✗ <b><%= r.name %></b>: <%= r.note %></span><% }) %>
+      </div>
+    <% } %>
+    <form method="POST" action="/admin/blanks/<%= blank._id %>/resync"><button class="btn ghost" type="submit" <%= !designCount || (resync && resync.running) ? 'disabled' : '' %>>Update all <%= designCount %> design<%= designCount === 1 ? '' : 's' %> in Printify</button></form>
+  </div>
+  <% if (resync && resync.running) { %>
+  <script>
+  (async function poll() {
+    try {
+      const j = await (await fetch('/admin/blanks/<%= blank._id %>/resync/status')).json();
+      document.getElementById('rs-bar').style.width = (j.total ? Math.round(j.done / j.total * 100) : 100) + '%';
+      document.getElementById('rs-now').textContent = `${j.done} of ${j.total}${j.current ? ' · now: ' + j.current : ''}`;
+      if (!j.running) return location.reload();
+    } catch (e) {}
+    setTimeout(poll, 3000);
+  })();
+  </script>
+  <% } %>
 </div></section>
 <script>
 (() => {
