@@ -40,6 +40,7 @@ import blogRoutes from "./routes/blog.js";
 import contactFormRoutes from "./routes/contactForm.js";
 import webhookRoutes from "./routes/webhook.js";
 import { isSetUp, offerFor, loadContext, fromPrice } from "./lib/offers.js";
+import { startShipmentChecks } from "./lib/printifyOrders.js";
 import rateLimit from "express-rate-limit";
 
 const app = express();
@@ -349,5 +350,6 @@ mongoose
     app.listen(PORT, () => {
       console.log(`Server running on http://localhost:${PORT}${TEST_SITE ? " (test site)" : ""}`);
     });
+    startShipmentChecks();   // Printify orders: look for tracking every hour
   })
   .catch((err) => console.error("MongoDB connection error:", err));

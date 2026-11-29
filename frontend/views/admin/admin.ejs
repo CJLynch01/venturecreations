@@ -21,7 +21,7 @@
 
   <div class="ad-head">
     <div><div class="eyebrow">Admin · <%= today %></div><h1><%= hello %>, <em><%= first %></em></h1></div>
-    <div class="buyrow"><a class="btn" href="/admin/products/new">Add a shirt</a><a class="btn ghost" href="/admin/products">Edit shirts</a><a class="btn ghost" href="/admin/blog">Blog posts</a><a class="btn ghost" href="/">View the shop</a><a class="btn ghost" href="/admin/analytics">Analytics</a><a class="btn ghost" href="/admin/blanks">Blanks</a><a class="btn ghost" href="/admin/vinyl-shirts">Vinyl shirts</a><a class="btn ghost" href="/admin/printify">Printify</a></div>
+    <div class="buyrow"><a class="btn" href="/admin/products/new">Add a shirt</a><a class="btn ghost" href="/admin/products">Edit shirts</a><a class="btn ghost" href="/admin/blog">Blog posts</a><a class="btn ghost" href="/">View the shop</a><a class="btn ghost" href="/admin/analytics">Analytics</a><a class="btn ghost" href="/admin/blanks">Blanks</a><a class="btn ghost" href="/admin/vinyl-shirts">Vinyl shirts</a><a class="btn ghost" href="/admin/printify">Printify</a><a class="btn ghost" href="/admin/approvals">Approvals</a></div>
   </div>
 
   <% if (d.setup.length) { %>
@@ -37,6 +37,7 @@
   <div class="ad-tiles">
     <a class="ad-tile" href="/admin/orders"><span>Orders in <%= d.month.name %></span><b class="tabnum"><%= d.month.orders %></b><small class="tabnum"><%= d.month.shirts %> shirts</small></a>
     <a class="ad-tile" href="/admin/orders"><span>Sales in <%= d.month.name %></span><b class="tabnum"><%= money(d.month.sales) %></b><small>before Stripe fees</small></a>
+    <a class="ad-tile <%= d.approvals ? 'ad-attn' : '' %>" href="/admin/approvals"><span>To approve</span><b class="tabnum"><%= d.approvals %></b><small><%= d.approvals ? 'waiting for Printify' : 'none waiting' %></small></a>
     <a class="ad-tile <%= d.toPrint ? 'ad-attn' : '' %>" href="#queue"><span>To print</span><b class="tabnum"><%= d.toPrint %></b><small><%= d.toPrint ? 'orders waiting' : 'all caught up' %></small></a>
     <a class="ad-tile <%= d.toShip ? 'ad-attn' : '' %>" href="#queue"><span>To ship</span><b class="tabnum"><%= d.toShip %></b><small><%= d.toShip ? 'printed, not shipped' : 'nothing waiting' %></small></a>
     <a class="ad-tile <%= d.unread ? 'ad-attn' : '' %>" href="/admin/messages"><span>New messages</span><b class="tabnum"><%= d.unread %></b><small>from the contact form</small></a>

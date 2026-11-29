@@ -38,6 +38,18 @@ const orderSchema = new mongoose.Schema({
   shippedAt: Date,
   carrier: String,          // usps, ups or fedex (lib/tracking.js)
   trackingNumber: String,
+  // Printed shirts: a draft in Printify waits for Elisha's OK before anything is printed or charged
+  printify: {
+    state: String,            // waiting (draft ready) -> sent -> shipped; or canceled / error
+    orderId: String,          // Printify's order id
+    lines: [{ _id: false, productId: mongoose.Schema.Types.ObjectId, name: String, styleName: String, color: String, size: String,
+      quantity: Number, printifyProductId: String, variantId: Number }],
+    cost: Number,             // what Printify charges for the shirts, cents
+    shippingCost: Number,     // what Printify charges to ship, cents
+    error: String,
+    draftedAt: Date, sentAt: Date, canceledAt: Date, checkedAt: Date,
+  },
+  hasVinyl: Boolean,          // part of the order is made by hand
   createdAt: { type: Date, default: Date.now },
 });
 

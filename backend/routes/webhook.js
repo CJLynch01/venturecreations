@@ -4,6 +4,7 @@ import Order from "../models/Order.js";
 import User from "../models/User.js";
 import { orderFromSession, nextOrderNumber } from "../lib/orders.js";
 import { sendReceipt } from "../lib/invoice.js";
+import { startPrintify } from "../lib/printifyOrders.js";
 
 const router = express.Router();
 
@@ -39,6 +40,8 @@ router.post("/", express.raw({ type: "application/json" }), async (req, res) => 
       await order.save();
       // Receipt to the customer (copy to the shop); a mail problem never loses the order
       sendReceipt(order).catch(err => console.error(`Receipt email failed for ${session.id}:`, err.message));
+      // Printed shirts: build the Printify draft and email the shop to approve it (never blocks saving the order)
+      await startPrintify(order).catch(err => console.error(`Printify draft failed for ${session.id}:`, err.message));
       const user = order.userId ? await User.findById(order.userId) : null;
 
       if (user) {

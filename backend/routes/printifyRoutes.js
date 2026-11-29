@@ -9,6 +9,9 @@ import multer from "multer";
 import { savePhotos } from "../lib/uploads.js";
 import { colorHex } from "../config/shop.js";
 import { vinylShirts } from "../lib/offers.js";
+import Order from "../models/Order.js";
+import { approve, cancelDraft, redoDraft, checkShipments } from "../lib/printifyOrders.js";
+import { orderLabel } from "../lib/orders.js";
 import {
   printifyEnabled, clearPrintifyCache, shops, channelName, websiteShop, setWebsiteShop,
   TYPES, typeLabel, searchCatalog, blueprint, compareShops, shopOptions, checkCosts, costBySize, sortSizes,
@@ -16,7 +19,7 @@ import {
 } from "../lib/printify.js";
 
 const router = express.Router();
-router.use(["/printify", "/blanks", "/vinyl-shirts", "/products/:id/styles", "/products/:id/print-file"], ensureAdmin);
+router.use(["/printify", "/blanks", "/vinyl-shirts", "/products/:id/styles", "/products/:id/print-file", "/approvals"], ensureAdmin);
 
 const asList = v => (Array.isArray(v) ? v : v == null ? [] : [v]).map(String);
 const errText = e => e?.message || String(e);
@@ -275,5 +278,39 @@ router.post("/products/:id/styles", async (req, res) => {
     res.redirect(`/admin/products/${product._id}/styles?problem=${encodeURIComponent(errText(e))}`);
   }
 });
+
+// ---- Approvals: printed orders wait here as Printify drafts until Elisha sends or cancels them ----
+router.get("/approvals", async (req, res) => {
+  await checkShipments().catch(() => {});      // pick up any new tracking while she's looking
+  const [waiting, recent] = await Promise.all([
+    Order.find({ "printify.state": { $in: ["waiting", "error"] } }).sort({ createdAt: 1 }).lean(),
+    Order.find({ "printify.state": { $in: ["sent", "shipped", "canceled"] } }).sort({ createdAt: -1 }).limit(15).lean(),
+  ]);
+  // Printify's mockup for each line, from the design's style
+  const ids = [...new Set([...waiting, ...recent].flatMap(o => (o.printify.lines || []).map(l => String(l.productId))))];
+  const products = await Product.find({ _id: { $in: ids } }, { styles: 1, images: 1 }).lean();
+  const pic = l => {
+    const p = products.find(x => String(x._id) === String(l.productId));
+    const fromStyle = (p?.styles || []).map(s => (s.mockups || {})[l.color]).find(Boolean);
+    return fromStyle || p?.images?.[0] || "";
+  };
+  res.render("admin/approvals", { title: "Approvals", waiting, recent, pic, orderLabel, done: req.query.done || "", problem: req.query.problem || "" });
+});
+
+const approvalAction = fn => async (req, res) => {
+  const order = await Order.findById(req.params.id).catch(() => null);
+  if (!order?.printify) return res.redirect("/admin/approvals");
+  try { const done = await fn(order, req.body); res.redirect(`/admin/approvals?done=${done}#o-${order._id}`); }
+  catch (e) { res.redirect(`/admin/approvals?problem=${encodeURIComponent(errText(e))}#o-${order._id}`); }
+};
+
+router.post("/approvals/:id/approve", approvalAction(async o => { await approve(o); return "sent"; }));
+router.post("/approvals/:id/cancel", approvalAction(async o => { await cancelDraft(o); return "canceled"; }));
+router.post("/approvals/:id/retry", approvalAction(async (o, b) => {
+  const pick = k => String(b[k] || "").trim().slice(0, 100);
+  const address = b.line1 ? { name: pick("name"), line1: pick("line1"), line2: pick("line2"), city: pick("city"), state: pick("state").toUpperCase().slice(0, 2), postal_code: pick("postal_code"), country: "US" } : null;
+  await redoDraft(o, address);
+  return o.printify.state === "waiting" ? "redone" : "still";
+}));
 
 export default router;

@@ -11,6 +11,8 @@ export const printifyEnabled = () => Boolean(process.env.PRINTIFY_TOKEN);
 const cache = new Map();
 export const clearPrintifyCache = () => cache.clear();
 
+export const printifyCall = (...args) => call(...args);   // for lib/printifyOrders.js
+
 async function call(method, path, body) {
   const res = await fetch(API + path, {
     method,

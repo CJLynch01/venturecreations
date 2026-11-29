@@ -33,19 +33,22 @@ export async function dashboardData() {
   const monthStart = new Date(local.getFullYear(), local.getMonth(), 1);
   const since = new Date(now.getTime() - 120 * 864e5);
 
-  const toPrintQ = { $or: [{ status: "paid" }, { status: { $exists: false } }] };
+  // Orders Printify makes and ships by itself (no vinyl in them) stay out of her print-and-ship queue
+  const hers = { $or: [{ "printify.lines.0": { $exists: false } }, { hasVinyl: true }] };
+  const toPrintQ = { $and: [hers, { $or: [{ status: "paid" }, { status: { $exists: false } }] }] };
   // The dashboard shows the 8 oldest open orders; the counts cover all of them
-  const [orders, queue, toPrint, toShip, unread, latestMessages, ideas, productCount, newest, setupDone] = await Promise.all([
+  const [orders, queue, toPrint, toShip, unread, latestMessages, ideas, productCount, newest, setupDone, approvals] = await Promise.all([
     Order.find({ createdAt: { $gte: since } }).sort({ createdAt: -1 }).lean(),
-    Order.find({ $or: [{ status: { $in: ["paid", "printed"] } }, { status: { $exists: false } }] }).sort({ createdAt: 1 }).limit(8).lean(),
+    Order.find({ $and: [hers, { $or: [{ status: { $in: ["paid", "printed"] } }, { status: { $exists: false } }] }] }).sort({ createdAt: 1 }).limit(8).lean(),
     Order.countDocuments(toPrintQ),
-    Order.countDocuments({ status: "printed" }),
+    Order.countDocuments({ $and: [hers, { status: "printed" }] }),
     ContactMessage.countDocuments({ read: false }),
     ContactMessage.find().sort({ createdAt: -1 }).limit(3).lean(),
     Idea.find().sort({ order: 1 }).lean(),
     Product.countDocuments(),
     Product.find().sort({ createdAt: -1 }).limit(3).lean(),
     Setting.findOne({ key: "setup.done" }).lean(),
+    Order.countDocuments({ "printify.state": { $in: ["waiting", "error"] } }),
   ]);
 
   const thisMonth = orders.filter(o => o.createdAt >= monthStart);
@@ -84,7 +87,7 @@ export async function dashboardData() {
   return {
     month: { orders: thisMonth.length, sales: thisMonth.reduce((a, o) => a + (o.total || 0), 0), shirts: shirtsIn(thisMonth),
              name: local.toLocaleString("en-US", { month: "long" }) },
-    toPrint, toShip, moreOpen: Math.max(0, toPrint + toShip - queue.length),
+    toPrint, toShip, moreOpen: Math.max(0, toPrint + toShip - queue.length), approvals,
     queue: queue.map(o => ({ ...o, status: o.status || "paid", lines: (o.items || []).map(it => ({ ...it, ...splitItem(it.name) })) })),
     weeks,
     topSellers: [...sellers.values()].sort((a, b) => b.qty - a.qty).slice(0, 5),
