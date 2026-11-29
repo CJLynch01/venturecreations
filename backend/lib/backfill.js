@@ -17,6 +17,7 @@ function score(siteName, title) {
   const a = new Set(words(siteName)), b = new Set(words(title));
   if (!a.size) return 0;
   let hit = 0; a.forEach(w => { if (b.has(w)) hit++; });
+  if (hit < 2 && a.size > 1) return 0;          // one shared word ("happy") isn't enough
   return hit / a.size;
 }
 
