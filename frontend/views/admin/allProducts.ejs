@@ -14,7 +14,7 @@
         <b><%= p.name %></b>
         <span class="muted tabnum">$<%= Number(p.price || 0).toFixed(2) %> · <%= (p.images || []).length %> photo<%= (p.images || []).length === 1 ? '' : 's' %><%= p.seasonalCategory && p.seasonalCategory !== 'None' ? ' · ' + p.seasonalCategory : '' %></span>
         <div class="pl-acts">
-          <a class="btn" href="/admin/products/edit/<%= p._id %>">Edit</a><a class="btn ghost" href="/admin/products/<%= p._id %>/styles">Styles</a>
+          <a class="btn" href="/admin/products/edit/<%= p._id %>">Edit</a><a class="btn ghost" href="/admin/products/<%= p._id %>/styles">Printify</a>
           <form action="/admin/products/delete/<%= p._id %>" method="POST" class="pl-del">
             <button class="btn ghost" type="button" data-arm>Remove</button>
             <button class="btn pl-sure" type="submit" hidden>Yes, remove</button>

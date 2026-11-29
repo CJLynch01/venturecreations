@@ -250,38 +250,10 @@ router.post("/products/:id/styles", async (req, res) => {
   if (!product) return res.redirect("/admin/products");
   const b = req.body;
   const num = (v, lo, hi, d) => { const n = parseFloat(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+  // This page only builds the design in Printify: file, placement, inks, preview, send.
+  // Styles, colors, sizes, prices and vinyl are chosen on the shirt's Edit page.
   product.placement = { x: num(b.x, 0, 1, 0.5), y: num(b.y, 0, 1, 0.4), scale: num(b.scale, 0.05, 1.5, 0.8) };
-  const chosen = asList(b.blanks);
-  const keep = (product.styles || []).filter(s => chosen.includes(String(s.blank)));
-  const dropped = (product.styles || []).filter(s => !chosen.includes(String(s.blank)));
-  for (const id of chosen) if (!keep.some(s => String(s.blank) === id) && await Blank.exists({ _id: id })) keep.push({ blank: id, products: [] });
-  // this design's own prices (blank = use the blank's price)
-  for (const st of keep) {
-    // prices live on the Edit page now; only change them here if a price table was on this page
-    const fields = Object.entries(b).filter(([k]) => { const m = k.match(/^own_([0-9a-f]{24})_(.+)$/); return m && m[1] === String(st.blank); });
-    if (fields.length) {
-      const own = new Map();
-      for (const [k, v] of fields) { const n = parseFloat(v); if (Number.isFinite(n) && n > 0) own.set(k.split("_").slice(2).join("_"), Math.round(n * 100)); }
-      st.prices = own;
-    }
-    // this design's colors: only sent once the color list was on the page (a style ticked before saving has none yet)
-    if (b[`colorsShown_${st.blank}`] === "1") {
-      const blank = await Blank.findById(st.blank, { colors: 1 }).lean();
-      const picked = asList(b[`colors_${st.blank}`]).filter(c => blank?.colors.includes(c));
-      st.colors = blank && picked.length === blank.colors.length ? [] : picked;   // all of them = follow the blank
-      const bs = await Blank.findById(st.blank, { sizes: 1 }).lean();
-      const pickedSizes = asList(b[`sizes_${st.blank}`]).filter(z => bs?.sizes.includes(z));
-      st.sizes = bs && pickedSizes.length === bs.sizes.length ? [] : pickedSizes;
-    }
-  }
-  if (keep.some(st => b[`colorsShown_${st.blank}`] === "1" && !(st.colors || []).length && !asList(b[`colors_${st.blank}`]).length)) {
-    return res.redirect(`/admin/products/${product._id}/styles?problem=${encodeURIComponent("Pick at least one color for each style (or untick the style).")}`);
-  }
-  if (keep.some(st => b[`colorsShown_${st.blank}`] === "1" && !asList(b[`sizes_${st.blank}`]).length)) {
-    return res.redirect(`/admin/products/${product._id}/styles?problem=${encodeURIComponent("Pick at least one size for each style (or untick the style).")}`);
-  }
-  product.styles = keep;
-  // text color names and swatches can be edited in place
+  // ink color names and swatches can be edited in place
   for (const v of product.versions || []) {
     const n = String(b[`vname_${v.key}`] || "").trim().slice(0, 30); if (n) v.name = n;
     if (/^#[0-9a-f]{6}$/i.test(b[`vhex_${v.key}`] || "")) v.hex = b[`vhex_${v.key}`];
@@ -292,10 +264,7 @@ router.post("/products/:id/styles", async (req, res) => {
       v.shirtColors = picked.length === offered.length ? [] : picked;
     }
   }
-  const vinyl = await vinylShirts();
-  product.vinyl = { on: b.vinylOn === "1", colors: asList(b.vinylColors).filter(c => vinyl.colors.some(x => x.name === c)), color: String(b.vinylColor || "").trim().slice(0, 40) };
   await product.save();
-  if (dropped.length) await deleteProducts(dropped.flatMap(s => [...(s.products || []), ...(s.versions || []).flatMap(v => v.products || [])]));
 
   if (b.send !== "1") return res.redirect(`/admin/products/${product._id}/styles?saved=1`);
   try {

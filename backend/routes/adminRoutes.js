@@ -2,6 +2,8 @@
 import express from "express";
 import Product from "../models/product.js";
 import Blank from "../models/Blank.js";
+import { vinylShirts } from "../lib/offers.js";
+import { deleteProducts } from "../lib/printify.js";
 import { ensureAdmin } from "../middleware/auth.js";
 import ContactMessage from "../models/ContactMessage.js";
 import Idea, { IDEA_STATUSES } from "../models/Idea.js";
@@ -343,7 +345,7 @@ function productFromForm(b) {
 }
 const formProblem = p => !p.name ? "Give the shirt a name."
   : !Number.isFinite(p.price) ? "Add a price."
-  : !p.images.length ? "Add at least one photo." : "";   // sizes and colors come from Styles & printing
+  : !p.images.length ? "Add at least one photo." : "";   // styles, colors, sizes and prices are chosen on this page
 
 // Set every printed style's per-size prices from one price: that price for the blank's cheapest sizes,
 // plus the blank's own extra for bigger sizes (2XL, 3XL...)
@@ -380,58 +382,73 @@ async function applySizePrices(productId, b) {
   await product.save();
 }
 
-// What the shop offers, from the Edit page: shirt colors and sizes per printed style, out of what's built in Printify.
-// Only the shop changes; nothing is sent to Printify (that's Styles & printing).
+// What's in Printify for a style (variant ids across its products, or each ink's products)
 const builtOf = (st, bl) => {
   const ids = new Set([...(st.products || []), ...(st.versions || []).flatMap(v => v.products || [])].flatMap(p => p.variantIds || []));
   const vs = (bl.variants || []).filter(v => ids.has(v.id));
   return { colors: (bl.colors || []).filter(c => vs.some(v => v.color === c)), sizes: (bl.sizes || []).filter(z => vs.some(v => v.size === z)) };
 };
-async function applyShopChoices(productId, b) {
+
+// Everything the shirt comes in, from the Edit page: styles (blanks), each style's colors and sizes, and vinyl.
+// Printify builds these from the Printify page; nothing is sent from here (a style taken off is removed from Printify).
+async function applyChoices(productId, b) {
   const product = await Product.findById(productId);
-  if (!product || !(product.styles || []).length) return;
-  const blanks = await Blank.find({ _id: { $in: product.styles.map(s => s.blank) } }).lean();
+  if (!product) return "";
   const asArr = v => (Array.isArray(v) ? v : v == null ? [] : [v]).map(String);
-  for (const st of product.styles) {
-    const bl = blanks.find(x => String(x._id) === String(st.blank));
-    if (!bl || b[`eShown_${bl._id}`] !== "1") continue;
-    const built = builtOf(st, bl);
-    const colors = asArr(b[`ecolors_${bl._id}`]).filter(c => built.colors.includes(c));
-    const sizes = asArr(b[`esizes_${bl._id}`]).filter(z => built.sizes.includes(z));
-    if (!colors.length || !sizes.length) continue;       // the page asks for at least one of each
-    st.shopColors = colors.length === built.colors.length ? [] : colors;   // everything built = no limit
-    st.shopSizes = sizes.length === built.sizes.length ? [] : sizes;
+  let problem = "";
+  if (b.stylesShown === "1") {
+    const chosen = asArr(b.blanks);
+    const blanks = await Blank.find({ _id: { $in: chosen } }).lean();
+    const dropped = (product.styles || []).filter(s => !chosen.includes(String(s.blank)));
+    const keep = (product.styles || []).filter(s => chosen.includes(String(s.blank)));
+    for (const id of chosen) if (!keep.some(s => String(s.blank) === id) && blanks.some(x => String(x._id) === id)) keep.push({ blank: id, products: [] });
+    for (const st of keep) {
+      const bl = blanks.find(x => String(x._id) === String(st.blank)); if (!bl) continue;
+      const colors = asArr(b[`ecolors_${bl._id}`]).filter(c => bl.colors.includes(c));
+      const sizes = asArr(b[`esizes_${bl._id}`]).filter(z => bl.sizes.includes(z));
+      if (!colors.length || !sizes.length) { problem = `Pick at least one color and one size for ${bl.name} (or untick it).`; continue; }
+      st.colors = colors.length === bl.colors.length ? [] : colors;     // every color on = follow the blank
+      st.sizes = sizes.length === bl.sizes.length ? [] : sizes;
+      st.shopColors = []; st.shopSizes = [];                            // one list now: what's chosen here
+    }
+    product.styles = keep;
+    product.markModified("styles");
+    if (dropped.length) await deleteProducts(dropped.flatMap(s => [...(s.products || []), ...(s.versions || []).flatMap(v => v.products || [])]));
   }
-  product.markModified("styles");
+  if (b.vinylShown === "1") {
+    const vinyl = await vinylShirts();
+    product.vinyl = { on: b.vinylOn === "1", colors: asArr(b.vinylColors).filter(c => vinyl.colors.some(x => x.name === c)), color: String(b.vinylColor || "").trim().slice(0, 40) };
+  }
   await product.save();
+  return problem;
 }
 
-async function renderProductForm(res, product, error = "") {
+async function renderProductForm(res, product, error = "", extra = {}) {
   const categories = (await Product.distinct("category")).flatMap(c => list(c)).filter((x, i, a) => a.indexOf(x) === i).sort();
-  // Colors, sizes and prices live on Styles & printing now; the edit page shows a summary of them
-  const blanks = (product.styles || []).length ? await Blank.find({ _id: { $in: product.styles.map(s => s.blank) } }, { name: 1, colors: 1, sizes: 1, allColors: 1, variants: 1, prices: 1 }).lean() : [];
-  // the shop's choices, out of what's built in Printify for each style
-  const printed = (product.styles || []).map(st => {
-    const b = blanks.find(x => String(x._id) === String(st.blank)); if (!b) return null;
-    const built = builtOf(st, b);
+  // every active blank, with this shirt's choices for it (ticked, colors, sizes, prices) and what's built in Printify
+  const [blanks, vinyl] = await Promise.all([Blank.find({ active: true }).sort({ sort: 1, createdAt: 1 }).lean(), vinylShirts()]);
+  const styles = blanks.map(b => {
+    const st = (product.styles || []).find(s => String(s.blank) === String(b._id)) || null;
+    const built = st ? builtOf(st, b) : { colors: [], sizes: [] };
     const hex = Object.fromEntries((b.allColors || []).map(c => [c.title, c.hex]));
-    // price per size: this design's own, else the blank's; Printify's cost (highest over the colors) and the size's extra
-    const own = st.prices || {}, bp = b.prices || {};
-    const baseBlank = Math.min(...built.sizes.map(z => bp[z]).filter(Boolean));
-    const prices = built.sizes.map(z => {
+    const on = st && (st.colors || []).length ? st.colors : (b.colors || []);
+    const sizesOn = st && (st.sizes || []).length ? st.sizes : (b.sizes || []);
+    // price per size: this design's own, else the shirt's price + the size's extra, else the blank's; Printify's cost
+    const own = (st && st.prices) || {}, bp = b.prices || {};
+    const baseBlank = Math.min(...(b.sizes || []).map(z => bp[z]).filter(Boolean));
+    const prices = (b.sizes || []).map(z => {
       const costs = (b.variants || []).filter(v => v.size === z && v.cost).map(v => v.cost);
       const extra = bp[z] && Number.isFinite(baseBlank) ? bp[z] - baseBlank : 0;
-      // no prices of its own yet: start from the shirt's price (plus the size's extra), else the blank's
       const start = Object.keys(own).length ? (own[z] || bp[z]) : (product.price > 0 ? Math.round(product.price * 100) + extra : bp[z]);
       return { size: z, price: start || null, cost: costs.length ? Math.max(...costs) : null, extra };
     });
-    return { id: String(b._id), name: b.name, sent: built.colors.length > 0, prices,
-      allColors: built.colors.map(c => ({ name: c, hex: hex[c] || "#cccccc" })),
-      on: (st.shopColors || []).length ? built.colors.filter(c => st.shopColors.includes(c)) : built.colors,
-      allSizes: built.sizes, sizesOn: (st.shopSizes || []).length ? built.sizes.filter(z => st.shopSizes.includes(z)) : built.sizes };
-  }).filter(Boolean);
+    // chosen but not in Printify yet (a new style, or colors/sizes turned on since the last send)
+    const pending = st ? (!built.colors.length || on.some(c => !built.colors.includes(c)) || sizesOn.some(z => !built.sizes.includes(z))) : false;
+    return { id: String(b._id), name: b.name, image: b.image, ticked: !!st, pending, prices,
+      allColors: (b.colors || []).map(c => ({ name: c, hex: hex[c] || "#cccccc" })), on, allSizes: b.sizes || [], sizesOn };
+  });
   res.status(error ? 400 : 200).render("admin/productForm", {
-    title: product._id ? `Edit ${product.name}` : "Add a shirt", product, error, printed,
+    title: product._id ? `Edit ${product.name}` : "Add a shirt", product, error, styles, vinyl, ...extra,
     seasons: SEASONS, sizeOptions: SIZE_OPTIONS, colorOptions: COLOR_OPTIONS, categories, uploadsEnabled: uploadsEnabled(),
   });
 }
@@ -461,6 +478,9 @@ router.post("/products/new", ensureAdmin, async (req, res) => {
     const problem = formProblem(p);
     if (problem) return renderProductForm(res, { ...p, price: req.body.price }, problem);
     const made = await Product.create(p);
+    await applyChoices(made._id, req.body);                         // styles, colors, sizes, vinyl picked on the form
+    if (Object.keys(req.body).some(k => k.startsWith("pprice_"))) await applySizePrices(made._id, req.body);
+    await applyPrice(made._id, p.price).catch(() => {});             // any style without prices follows the price
     res.redirect(`/admin/products/${made._id}/styles?saved=added`);   // next: its design file, styles, colors and prices
   } catch (err) {
     console.error("Error adding product:", err);
@@ -472,7 +492,7 @@ router.get("/products/edit/:id", ensureAdmin, async (req, res) => {
   try {
     const product = await Product.findById(req.params.id).lean();
     if (!product) return res.status(404).send("Product not found");
-    await renderProductForm(res, product);
+    await renderProductForm(res, product, "", { saved: req.query.saved === "1", problem: String(req.query.problem || "").slice(0, 200) });
   } catch (err) {
     console.error("Error loading edit form:", err);
     res.status(500).send("Failed to load product.");
@@ -484,19 +504,17 @@ router.post("/products/edit/:id", ensureAdmin, async (req, res) => {
     const p = productFromForm(req.body);
     const problem = formProblem(p);
     if (problem) return renderProductForm(res, { ...p, _id: req.params.id, price: req.body.price }, problem);
-    const before = await Product.findById(req.params.id, { price: 1, styles: 1 }).lean();
+    const before = await Product.findById(req.params.id, { price: 1 }).lean();
     await Product.findByIdAndUpdate(req.params.id, p, { runValidators: true });
-    // The price here is the shirt's price: when it changes (or a style has no prices of its own yet), every printed
-    // style follows it for S-XL and bigger sizes keep the shirt's usual extra. Fine-tuning per size on Styles &
-    // printing is kept until this price is changed again.
-    // Prices per size come from the table on this page when it's there (the main price fills it in on the page);
-    // otherwise the main price sets them (S-XL = price, bigger sizes + the shirt's usual extra)
+    // 1) styles, colors, sizes and vinyl  2) prices: the per-size table on the page (the main price fills it in),
+    // or, without a table, the main price (S-XL = price, bigger sizes + the shirt's usual extra) for any unpriced style
+    const choiceProblem = await applyChoices(req.params.id, req.body);
     const hasTable = Object.keys(req.body).some(k => k.startsWith("pprice_"));
-    const unpriced = (before?.styles || []).some(st => !Object.keys(st.prices || {}).length);
     if (hasTable) await applySizePrices(req.params.id, req.body);
-    else if (!before || before.price !== p.price || unpriced) await applyPrice(req.params.id, p.price);
-    await applyShopChoices(req.params.id, req.body);
-    res.redirect("/admin/products?saved=updated");
+    const now = await Product.findById(req.params.id, { styles: 1 }).lean();
+    if (!hasTable && (!before || before.price !== p.price || (now?.styles || []).some(st => !Object.keys(st.prices || {}).length))) await applyPrice(req.params.id, p.price);
+    else if (hasTable && (now?.styles || []).some(st => !Object.keys(st.prices || {}).length)) await applyPrice(req.params.id, p.price);
+    res.redirect(`/admin/products/edit/${req.params.id}?saved=1${choiceProblem ? "&problem=" + encodeURIComponent(choiceProblem) : ""}`);
   } catch (err) {
     console.error("Error updating product:", err);
     res.status(500).send("Failed to update product.");

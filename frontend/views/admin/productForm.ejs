@@ -10,11 +10,13 @@
   <div class="ad-head">
     <div><a href="/admin/products" style="font-size:14px">← All shirts</a>
       <h1><%= isEdit ? 'Edit' : 'Add' %> <em><%= isEdit ? product.name : 'a shirt' %></em></h1>
-      <% if (isEdit) { %><p style="margin:6px 0 0"><a class="btn ghost" href="/admin/products/<%= product._id %>/styles" style="padding:9px 14px">Styles &amp; printing →</a> <span class="muted" style="font-size:13px">print file, Printify styles, vinyl</span></p><% } %></div>
+      <% if (isEdit) { %><p style="margin:6px 0 0"><a class="btn ghost" href="/admin/products/<%= product._id %>/styles" style="padding:9px 14px">Printify →</a> <span class="muted" style="font-size:13px">design file, placement, ink colors, preview, send</span></p><% } %></div>
     <% if (isEdit && product.name) { %><a class="btn ghost" href="<%= productPath(product) %>" target="_blank" rel="noopener">See it in the shop</a><% } %>
   </div>
 
   <% if (error) { %><p class="pf-error" role="alert"><%= error %></p><% } %>
+  <% if (typeof problem !== 'undefined' && problem) { %><p class="pf-error" role="alert"><%= problem %></p><% } %>
+  <% if (typeof saved !== 'undefined' && saved) { %><p class="pf-ok" role="status">Saved.</p><% } %>
 
   <form action="<%= isEdit ? '/admin/products/edit/' + product._id : '/admin/products/new' %>" method="POST" class="pf-form" id="productForm">
     <section class="ad-card">
@@ -39,46 +41,65 @@
       <h2>The shirt</h2>
       <div class="field"><label for="pf-name">Name</label>
         <input type="text" id="pf-name" name="name" value="<%= product.name || '' %>" maxlength="140" required placeholder="Sugar Skull Bloom"></div>
-      <div class="field pf-price"><label for="pf-price">Price <span class="muted" style="font-weight:400;font-size:13px">(S–XL on every style and vinyl; bigger sizes add the shirt's usual extra. Fine-tune per size on Styles &amp; printing)</span></label>
+      <div class="field pf-price"><label for="pf-price">Price <span class="muted" style="font-weight:400;font-size:13px">(fills in every size below; bigger sizes add the shirt's usual extra)</span></label>
         <div class="pf-money"><span>$</span><input type="text" inputmode="decimal" id="pf-price" name="price" value="<%= product.price != null && product.price !== '' ? (Number(product.price) ? Number(product.price).toFixed(2) : product.price) : '' %>" required placeholder="24.00"></div></div>
       <div class="field"><label for="pf-desc">Description</label>
         <textarea id="pf-desc" name="description" rows="5" maxlength="5000" placeholder="What the design is, who it's for, the shirt and how it fits. Shows on the shirt's page and in Google."><%= product.description || '' %></textarea></div>
     </section>
 
     <section class="ad-card form">
-      <h2>Sizes, colors &amp; prices</h2>
-      <%# kept as they were for shirts that aren't set up yet, so they keep selling until their design file is in %>
+      <h2>Styles, colors, sizes &amp; prices</h2>
+      <%# kept as they were for shirts that aren't set up yet, so they keep selling until they're built in Printify %>
       <% (product.sizes || []).forEach(z => { %><input type="hidden" name="sizes" value="<%= z %>"><% }) %>
       <% (product.colors || []).forEach(c => { %><input type="hidden" name="colors" value="<%= c %>"><% }) %>
-      <% if (printed.some(p => p.sent)) { %>
-        <p class="muted" style="margin:0;font-size:14px">What customers can pick. Tap a color or size to turn it off or on for the shop; it changes when you save. (What Printify makes is set on Styles &amp; printing.)</p>
-        <% printed.filter(p => p.sent).forEach(p => { %>
-          <div class="pf-style" data-style="<%= p.id %>">
-            <input type="hidden" name="eShown_<%= p.id %>" value="1">
-            <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
-              <b><%= p.name %></b>
-              <span><span class="muted" style="font-size:13px" data-count><%= p.on.length %> of <%= p.allColors.length %> colors</span>
-                <button class="btn ghost" type="button" data-all style="padding:6px 10px">All</button> <button class="btn ghost" type="button" data-none style="padding:6px 10px">None</button></span>
-            </div>
-            <div class="pf-swatches">
-              <% p.allColors.forEach(c => { %><label title="<%= c.name %>"><input type="checkbox" name="ecolors_<%= p.id %>" value="<%= c.name %>" <%= p.on.includes(c.name) ? 'checked' : '' %>><i style="background:<%= c.hex %>"></i><span><%= c.name %></span></label><% }) %>
-            </div>
-            <div class="pf-sizes"><span class="muted" style="font-size:13px">Sizes:</span>
-              <% p.allSizes.forEach(z => { %><label><input type="checkbox" name="esizes_<%= p.id %>" value="<%= z %>" <%= p.sizesOn.includes(z) ? 'checked' : '' %>><span><%= z %></span></label><% }) %>
-            </div>
-            <div class="tablewrap"><table class="pf-ptable"><thead><tr><th>Size</th><th>Price</th><th>Printify cost</th><th>You keep</th></tr></thead><tbody>
-              <% p.prices.forEach(r => { %>
-                <tr data-cost="<%= r.cost || '' %>" data-extra="<%= r.extra %>"><td><b><%= r.size %></b></td>
-                  <td>$<input name="pprice_<%= p.id %>_<%= r.size %>" inputmode="decimal" value="<%= r.price ? (r.price / 100).toFixed(2) : '' %>" aria-label="<%= p.name %> <%= r.size %> price"></td>
-                  <td class="tabnum"><%= r.cost ? '$' + (r.cost / 100).toFixed(2) : '—' %></td><td class="tabnum pf-keep">—</td></tr>
-              <% }) %>
-            </tbody></table></div>
-          </div>
+      <input type="hidden" name="stylesShown" value="1">
+      <p class="muted" style="margin:0;font-size:14px">Tick the shirts this design comes in, then pick its colors, sizes and prices for each. These are what customers can choose. New styles, colors and sizes are built on the <b>Printify</b> page.</p>
+      <% if (!styles.length) { %><p class="muted" style="margin:0">No shirts to choose from yet. Add one under <a href="/admin/blanks">Blanks</a>.</p><% } %>
+      <div class="pf-blanks">
+        <% styles.forEach(p => { %>
+          <label class="pf-blank"><input type="checkbox" name="blanks" value="<%= p.id %>" <%= p.ticked ? 'checked' : '' %>>
+            <% if (p.image) { %><img src="<%= p.image %>" alt=""><% } %><b><%= p.name %></b></label>
         <% }) %>
-      <% } else { %>
-        <p class="muted" style="margin:0">This shirt isn't set up for printing yet<%= (product.colors || []).length ? ` (it's still selling in ${product.colors.length} color${product.colors.length === 1 ? '' : 's'} the old way)` : '' %>. Add its design file on Styles &amp; printing.</p>
-      <% } %>
-      <p style="margin:6px 0 0"><% if (isEdit) { %><a class="btn ghost" href="/admin/products/<%= product._id %>/styles" style="padding:9px 14px">Colors, sizes &amp; prices on Styles &amp; printing →</a><% } else { %><span class="muted">After you add the shirt, set its colors, sizes and prices on its Styles &amp; printing page.</span><% } %></p>
+      </div>
+      <% styles.forEach(p => { %>
+        <div class="pf-style" data-style="<%= p.id %>" <%= p.ticked ? '' : 'hidden' %>>
+          <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+            <b><%= p.name %></b>
+            <span><span class="muted" style="font-size:13px" data-count><%= p.on.length %> of <%= p.allColors.length %> colors</span>
+              <button class="btn ghost" type="button" data-all style="padding:6px 10px">All</button> <button class="btn ghost" type="button" data-none style="padding:6px 10px">None</button></span>
+          </div>
+          <% if (p.ticked && p.pending && isEdit) { %><p class="pf-pending">Some of these aren't built in Printify yet, so they won't show in the shop until you send it from the <a href="/admin/products/<%= product._id %>/styles">Printify page</a>.</p><% } %>
+          <div class="pf-swatches">
+            <% p.allColors.forEach(c => { %><label title="<%= c.name %>"><input type="checkbox" name="ecolors_<%= p.id %>" value="<%= c.name %>" <%= p.on.includes(c.name) ? 'checked' : '' %>><i style="background:<%= c.hex %>"></i><span><%= c.name %></span></label><% }) %>
+          </div>
+          <div class="pf-sizes"><span class="muted" style="font-size:13px">Sizes:</span>
+            <% p.allSizes.forEach(z => { %><label><input type="checkbox" name="esizes_<%= p.id %>" value="<%= z %>" <%= p.sizesOn.includes(z) ? 'checked' : '' %>><span><%= z %></span></label><% }) %>
+          </div>
+          <div class="tablewrap"><table class="pf-ptable"><thead><tr><th>Size</th><th>Price</th><th>Printify cost</th><th>You keep</th></tr></thead><tbody>
+            <% p.prices.forEach(r => { %>
+              <tr data-cost="<%= r.cost || '' %>" data-extra="<%= r.extra %>"><td><b><%= r.size %></b></td>
+                <td>$<input name="pprice_<%= p.id %>_<%= r.size %>" inputmode="decimal" value="<%= r.price ? (r.price / 100).toFixed(2) : '' %>" aria-label="<%= p.name %> <%= r.size %> price"></td>
+                <td class="tabnum"><%= r.cost ? '$' + (r.cost / 100).toFixed(2) : '—' %></td><td class="tabnum pf-keep">—</td></tr>
+            <% }) %>
+          </tbody></table></div>
+        </div>
+      <% }) %>
+    </section>
+
+    <section class="ad-card form">
+      <h2>Vinyl</h2>
+      <input type="hidden" name="vinylShown" value="1">
+      <% const vy = product.vinyl || {}; %>
+      <label style="display:flex;gap:10px;align-items:center;font-weight:700;cursor:pointer"><input type="checkbox" name="vinylOn" value="1" id="pf-vinyl" <%= vy.on ? 'checked' : '' %> style="width:20px;height:20px"> Offer this design in vinyl (you make it)</label>
+      <div id="pf-vinyl-opts" style="display:grid;gap:10px" <%= vy.on ? '' : 'hidden' %>>
+        <div class="field"><label for="pf-vcolor">Vinyl color (you choose; customers don't)</label>
+          <input type="text" id="pf-vcolor" name="vinylColor" value="<%= vy.color || '' %>" list="pf-vlist" placeholder="e.g. White, Gold glitter" maxlength="40"></div>
+        <datalist id="pf-vlist"><option value="White"><option value="Black"><option value="Gold"><option value="Silver"><option value="Rose gold"><option value="Gold glitter"><option value="Holographic"></datalist>
+        <span class="muted" style="font-size:13px">Shirt colors for vinyl (from your <a href="/admin/vinyl-shirts">Vinyl shirts</a> list; sizes come from there too). Vinyl uses the Price above.</span>
+        <div class="pf-swatches">
+          <% vinyl.colors.forEach(c => { %><label><input type="checkbox" name="vinylColors" value="<%= c.name %>" <%= (vy.colors || []).includes(c.name) ? 'checked' : '' %>><i style="background:<%= c.hex %>"></i><span><%= c.name %></span></label><% }) %>
+        </div>
+      </div>
     </section>
 
     <section class="ad-card form">
@@ -113,6 +134,13 @@
 </div></section>
 <script src="/scripts/admin-photos.js" defer></script>
 <style>
+  .pf-blanks{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+  .pf-blank{display:flex;gap:10px;align-items:center;border:1px solid var(--line);padding:8px;cursor:pointer;background:var(--card)}
+  .pf-blank img{width:48px;height:48px;object-fit:cover;background:#eef0f4}
+  .pf-blank input{position:absolute;opacity:0;pointer-events:none}
+  .pf-blank:has(input:checked){border:2px solid var(--ink);padding:7px}
+  .pf-blank:has(input:focus-visible){outline:2px solid var(--brand)}
+  .pf-pending{margin:0;background:#fff6e0;border-left:3px solid #c98a00;padding:8px 12px;font-size:14px}
   .pf-style{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:12px;margin-top:6px}
   .pf-swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}
   .pf-swatches label,.pf-sizes label{display:flex;gap:8px;align-items:center;border:1px solid var(--line);padding:6px 8px;cursor:pointer;font-size:13px;background:var(--card);user-select:none}
@@ -158,9 +186,16 @@
   document.addEventListener('input', e => { if (e.target.closest('.pf-ptable')) keep(); });
   keep();
 
+  // ticking a shirt shows its colors, sizes and prices right away; the vinyl switch shows its options
+  document.querySelectorAll('input[name=blanks]').forEach(cb => cb.addEventListener('change', () => {
+    const box = document.querySelector(`.pf-style[data-style="${cb.value}"]`); if (box) box.hidden = !cb.checked;
+  }));
+  const vin = document.getElementById('pf-vinyl'), vinOpts = document.getElementById('pf-vinyl-opts');
+  if (vin) vin.addEventListener('change', () => { vinOpts.hidden = !vin.checked; });
+
   const form = document.getElementById('productForm');
   if (form) form.addEventListener('submit', e => {
-    const bad = styles.find(s => !s.querySelector('input[name^="ecolors_"]:checked') || !s.querySelector('input[name^="esizes_"]:checked'));
+    const bad = styles.filter(s => !s.hidden).find(s => !s.querySelector('input[name^="ecolors_"]:checked') || !s.querySelector('input[name^="esizes_"]:checked'));
     if (bad) { e.preventDefault(); alert('Leave at least one color and one size on for ' + bad.querySelector('b').textContent + '.'); bad.scrollIntoView({ block: 'center' }); }
   });
 })();

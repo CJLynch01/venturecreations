@@ -84,8 +84,8 @@
 </style>
 <section class="page gut"><div style="max-width:1000px;margin:0 auto;display:grid;gap:18px">
   <div><a href="/admin/products/edit/<%= product._id %>" style="font-size:14px">← <%= product.name %></a>
-    <h1 style="font-size:clamp(28px,3.8vw,40px);margin:6px 0 0">Styles &amp; printing</h1>
-    <p class="muted" style="margin:4px 0 0">Which shirts <b><%= product.name %></b> comes in. Printed styles are made and shipped by Printify; Vinyl is made by you.</p></div>
+    <h1 style="font-size:clamp(28px,3.8vw,40px);margin:6px 0 0">Printify</h1>
+    <p class="muted" style="margin:4px 0 0">Builds <b><%= product.name %></b> in Printify: the design file, where it sits, ink colors, and Printify's preview. Which shirts, colors, sizes and prices it comes in are chosen on its <a href="/admin/products/edit/<%= product._id %>">Edit page</a>.</p></div>
 
   <% if (saved === '1') { %><p class="pf-ok" role="status">Saved.</p><% } %>
   <% if (saved === 'ink') { %><p class="pf-ok" role="status">Ink color added, with the shirt colors that go with it ticked. Check them under Ink colors, then Save and send to Printify.</p><% } %>
@@ -207,56 +207,22 @@
     </div>
 
     <div class="card" style="display:grid;gap:12px">
-      <h2 style="margin:0">Printed styles</h2>
-      <% if (!blanks.length) { %><p class="muted" style="margin:0">No blanks yet. <a href="/admin/blanks/add">Add one</a> first.</p><% } %>
-      <div class="ps-blanks">
-        <% blanks.forEach(b => { const st = styleOf(b._id); %>
-          <label class="ps-blank"><input type="checkbox" name="blanks" value="<%= b._id %>" <%= chosen.has(String(b._id)) ? 'checked' : '' %>>
-            <% if (b.image) { %><img src="<%= b.image %>" alt=""><% } else { %><span></span><% } %>
-            <span><b><%= b.name %></b><small><%= typeLabel(b.type) %> · <%= (b.colors || []).length %> colors<%= fromPrice(b) != null ? ' · from ' + money(fromPrice(b)) : '' %></small>
-              <% if (st && st.error) { %><span class="ps-err"><%= st.error %></span><% } else if (st && st.syncedAt) { %><span class="ps-ok">In Printify · <%= new Date(st.syncedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Denver' }) %></span><% } else if (st) { %><small>Not sent yet</small><% } %></span>
-          </label>
-        <% }) %>
-      </div>
-      <%# Every blank gets its colors / sizes / prices here; only the ticked ones show (ticking one opens it right away) %>
-      <% blanks.forEach(b => { const st = styleOf(b._id) || {}; const ticked = chosen.has(String(b._id)); const cost = costOf(b), own = st.prices || {}; const anyOwn = Object.keys(own).length; %>
-        <% const mineC = (st.colors || []).length ? st.colors : (b.colors || []); const hexC = Object.fromEntries((b.allColors || []).map(c => [c.title, c.hex])); %>
-        <% const mineS = (st.sizes || []).length ? st.sizes : (b.sizes || []); %>
-        <div class="ps-for" data-for="<%= b._id %>" <%= ticked ? '' : 'hidden' %>>
-        <details class="ps-prices ps-colors" <%= !st.blank || (st.colors || []).length || (st.sizes || []).length ? 'open' : '' %>><summary><b><%= b.name %>: colors &amp; sizes Printify makes</b> <span class="muted" style="font-size:13px"><span data-ccount><%= mineC.length %> of <%= (b.colors || []).length %></span> colors · <%= mineS.length %> of <%= (b.sizes || []).length %> sizes</span></summary>
-          <input type="hidden" name="colorsShown_<%= b._id %>" value="1" <%= ticked ? '' : 'disabled' %>>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0"><span style="font-size:14px">Sizes:</span>
-            <div class="ps-szs"><% (b.sizes || []).forEach(z => { %><label><input type="checkbox" name="sizes_<%= b._id %>" value="<%= z %>" <%= mineS.includes(z) ? 'checked' : '' %>><%= z %></label><% }) %></div></div>
-          <div style="display:flex;gap:8px;margin:6px 0 10px"><button class="btn ghost" type="button" data-call style="padding:6px 10px">All</button><button class="btn ghost" type="button" data-cnone style="padding:6px 10px">None</button></div>
-          <div class="ps-vc"><% (b.colors || []).forEach(c => { %><label><input type="checkbox" name="colors_<%= b._id %>" value="<%= c %>" <%= mineC.includes(c) ? 'checked' : '' %>><i style="background:<%= hexC[c] || '#ccc' %>"></i><%= c %></label><% }) %></div>
-          <p class="muted" style="margin:6px 0 0;font-size:12px">Tap to add or remove a color for this design only. With every color on, it follows the blank (colors you add to the blank later show up here too). Save and send to Printify afterward.</p>
-        </details>
-        <% if (product._id && st.blank) { %><p class="muted" style="margin:4px 0 0;font-size:13px">Prices for each size are on the shirt's <a href="/admin/products/edit/<%= product._id %>">Edit page</a>.</p><% } %>
+      <h2 style="margin:0">In Printify</h2>
+      <p class="muted" style="margin:0;font-size:14px">The styles, colors, sizes and prices this shirt comes in are chosen on its <a href="/admin/products/edit/<%= product._id %>">Edit page</a>. This page builds them in Printify.</p>
+      <% if (!(product.styles || []).length) { %><p style="margin:0">No styles chosen yet. <a class="btn ghost" href="/admin/products/edit/<%= product._id %>" style="padding:8px 12px">Choose styles on the Edit page →</a></p><% } %>
+      <% (product.styles || []).forEach(st => { const b = blanks.find(x => String(x._id) === String(st.blank)); if (!b) return; const m = mockupList(st); %>
+        <div style="display:grid;gap:6px">
+          <span><b><%= b.name %></b> · <%= (st.colors || []).length || (b.colors || []).length %> colors ·
+            <% if (st.error) { %><span class="ps-err"><%= st.error %></span><% } else if (st.syncedAt) { %><span class="ps-ok">In Printify · <%= new Date(st.syncedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Denver' }) %></span><% } else { %><span class="muted">not sent yet</span><% } %></span>
+          <% if (m.length) { %><div class="ps-mocks"><% m.forEach(([color, src]) => { %><figure><img src="<%= src %>" alt="<%= color %>" loading="lazy"><figcaption><%= color %></figcaption></figure><% }) %></div><% } %>
         </div>
       <% }) %>
-      <% (product.styles || []).forEach(st => { const b = blanks.find(x => String(x._id) === String(st.blank)); const m = mockupList(st); if (!b || !m.length) return; %>
-        <div><b style="font-size:14px"><%= b.name %>: Printify's mockups</b>
-          <div class="ps-mocks"><% m.forEach(([color, src]) => { %><figure><img src="<%= src %>" alt="<%= color %>" loading="lazy"><figcaption><%= color %></figcaption></figure><% }) %></div></div>
-      <% }) %>
-    </div>
-
-    <div class="card" style="display:grid;gap:12px">
-      <h2 style="margin:0">Vinyl</h2>
-      <label class="ps-switch"><input type="checkbox" name="vinylOn" value="1" id="ps-vinyl" <%= vy.on ? 'checked' : '' %>> Offer this design in vinyl</label>
-      <div id="ps-vinyl-opts" style="display:grid;gap:12px" <%= vy.on ? '' : 'hidden' %>>
-        <label class="ps-field">Vinyl color (you choose; customers don't)
-          <input name="vinylColor" value="<%= vy.color || '' %>" list="ps-vinyl-list" placeholder="e.g. White, Gold glitter" maxlength="40"></label>
-        <datalist id="ps-vinyl-list"><option value="White"><option value="Black"><option value="Gold"><option value="Silver"><option value="Rose gold"><option value="Gold glitter"><option value="Holographic"></datalist>
-        <div style="display:grid;gap:6px"><span style="font-size:14px">Shirt colors for this design <span class="muted">(from your <a href="/admin/vinyl-shirts">Vinyl shirts</a> list)</span></span>
-          <div class="ps-vc"><% vinyl.colors.forEach(c => { %><label><input type="checkbox" name="vinylColors" value="<%= c.name %>" <%= (vy.colors || []).includes(c.name) ? 'checked' : '' %>><i style="background:<%= c.hex %>"></i><%= c.name %></label><% }) %></div></div>
-        <p class="muted" style="margin:0;font-size:13px">Sizes come from your Vinyl shirts checkboxes. Vinyl uses this shirt's own price (<%= product.price != null ? '$' + Number(product.price).toFixed(2) : 'not set' %>), set on its <a href="/admin/products/edit/<%= product._id %>">edit page</a>.</p>
-      </div>
     </div>
 
     <div class="ps-bar">
       <button class="btn" type="submit">Save</button>
       <button class="btn ghost" type="submit" name="send" value="1" id="ps-send">Save and send to Printify</button>
-      <span class="muted" style="font-size:13px">Sending makes or updates the shirt in Printify. It isn't for sale on the site until the shop page is connected.</span>
+      <span class="muted" style="font-size:13px">Sending builds or updates every chosen style in Printify. New colors and styles show in the shop once they're sent.</span>
     </div>
   </form>
   <form id="ps-tc-form" method="POST" action="/admin/products/<%= product._id %>/text-colors"></form>
@@ -437,9 +403,6 @@
     box.addEventListener('change', count);
   });
 
-  // vinyl switch shows its options
-  const v = document.getElementById('ps-vinyl'), vo = document.getElementById('ps-vinyl-opts');
-  v.addEventListener('change', () => { vo.hidden = !v.checked; });
 
   const f = document.getElementById('ps-form');
   let dirty = false;
