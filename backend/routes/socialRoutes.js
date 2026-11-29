@@ -58,7 +58,7 @@ router.get("/products/:id/social", async (req, res) => {
       autoText: auto[s.key].text, autoTitle: auto[s.key].title || "",
     }));
     const pictures = picturesOf(p);
-    const picked = (p.social?.photos || []).filter(u => pictures.some(x => x.src === u));
+    const picked = (p.social?.photos || []).filter(u => pictures.some(x => x.src === u)).slice(0, 5);
     res.render("admin/productSocial", {
       title: `Social · ${p.name}`, product: p, url, platforms, pictures,
       picked: picked.length ? picked : (p.images || []).slice(0, 5),
@@ -75,7 +75,7 @@ router.post("/products/:id/social", async (req, res) => {
     if (!p) return res.status(404).send("Shirt not found");
     const b = req.body;
     p.social = p.social || {};
-    p.social.photos = asList(b.photos).filter(okUrl).slice(0, 40);
+    p.social.photos = asList(b.photos).filter(okUrl).slice(0, 5);
     p.social.fit = b.fit === "whole" ? "whole" : "fill";
     p.social.nameOnPin = b.nameOnPin === "1";
     const caps = new Map();
@@ -135,7 +135,8 @@ router.get("/social", async (req, res) => {
     const list = toPostList(products, enabled);
     const posted = products.flatMap(p => (p.social?.log || []).map(l => ({ product: p, ...l })))
       .sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 15);
-    res.render("admin/social", { title: "To post", list, posted, platforms: PLATFORMS, enabled, saved: req.query.saved || "" });
+    const feedUrl = siteUrl(req).replace(/^http:\/\/(?!localhost|10\.|192\.)/, "https://") + "/feeds/products.xml";
+    res.render("admin/social", { title: "To post", list, posted, platforms: PLATFORMS, enabled, feedUrl, saved: req.query.saved || "" });
   } catch (e) { console.error("Social list:", e); res.status(500).send("Couldn't load the list."); }
 });
 router.post("/social/platforms", async (req, res) => {

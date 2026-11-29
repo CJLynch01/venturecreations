@@ -12,6 +12,12 @@
   .sl-item .btn{padding:9px 13px;font-size:14px}
   .sl-plats{display:flex;flex-wrap:wrap;gap:14px}
   .sl-plats label{display:flex;gap:6px;align-items:center;cursor:pointer}
+  .sl-feed{display:flex;gap:8px;flex-wrap:wrap}
+  .sl-feed input{flex:1;min-width:220px;padding:10px 12px;border:1px solid var(--line);font:inherit;font-size:14px;background:var(--card);color:var(--ink)}
+  .sl-how{display:grid;gap:6px}
+  .sl-how details{border:1px solid var(--line);padding:10px 12px;background:var(--card)}
+  .sl-how summary{cursor:pointer}
+  .sl-how ol{margin:8px 0 0;padding-left:20px;display:grid;gap:4px;font-size:14px}
   .sl-done{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:14px}
   @media (max-width:560px){.sl-item{grid-template-columns:48px 1fr}.sl-item .btn{grid-column:1/-1}}
 </style>
@@ -42,10 +48,47 @@
     <ul class="sl-done"><% posted.forEach(x => { %><li><%= day(x.at) %> · <b><%= names[x.platform] || x.platform %></b> · <a href="/admin/products/<%= x.product._id %>/social"><%= x.product.name %></a><% if (x.link) { %> · <a href="<%= x.link %>" target="_blank" rel="noopener">post</a><% } %></li><% }) %></ul>
   </section>
 
+  <section class="ad-card" id="link-shop" style="scroll-margin-top:90px">
+    <div class="ad-card-head"><h2>Link your shop</h2><span class="muted">Do this once per platform</span></div>
+    <p style="margin:0">This link lists every shirt with its price and photos, and stays up to date by itself. Give it to each platform below, and they turn every shirt into a shoppable product (people tap it and land on the shirt's page).</p>
+    <div class="sl-feed"><input type="text" id="feedUrl" value="<%= feedUrl %>" readonly aria-label="Your product feed link"><button class="btn" type="button" id="copyFeed">Copy link</button></div>
+    <div class="sl-how">
+      <details><summary><b>Pinterest</b></summary><ol>
+        <li>Sign in to the shop's Pinterest <b>business</b> account on a computer.</li>
+        <li>Open the menu at the top → <b>Catalogs</b> (under Ads or Business Hub) → <b>Create data source</b>.</li>
+        <li>Name it "Venture Creations shirts", paste the link above, pick <b>XML</b>, <b>USD</b>, and <b>Update daily</b>. Save.</li>
+        <li>Pinterest checks it (can take a day). Then the shirts show as product pins and can be tagged in pins.</li>
+      </ol></details>
+      <details><summary><b>Facebook and Instagram</b> (one setup covers both)</summary><ol>
+        <li>Go to <a href="https://business.facebook.com/commerce" target="_blank" rel="noopener">Meta Commerce Manager</a> and sign in with the shop's Facebook account.</li>
+        <li>Pick (or create) the shop's catalog → <b>Catalog</b> → <b>Data sources</b> → <b>Add items</b> → <b>Data feed</b>.</li>
+        <li>Choose <b>Scheduled feed</b> / <b>Use a URL</b>, paste the link above, set it to update <b>daily</b>, currency <b>USD</b>. Save.</li>
+        <li>Then turn on shopping for the Facebook page and Instagram account in Commerce Manager, so shirts can be tagged in posts.</li>
+      </ol></details>
+      <details><summary><b>Google</b> (Shopping and Search)</summary><ol>
+        <li>Go to <a href="https://merchants.google.com" target="_blank" rel="noopener">Google Merchant Center</a> and set up the business (it asks to confirm the website).</li>
+        <li><b>Products</b> → <b>Add products</b> → <b>Add from a file</b> → <b>Enter a link to your file</b>.</li>
+        <li>Paste the link above, set it to fetch <b>daily</b>. Save.</li>
+      </ol></details>
+      <details><summary><b>TikTok</b></summary><ol>
+        <li>In <a href="https://ads.tiktok.com" target="_blank" rel="noopener">TikTok Ads Manager</a> (or TikTok Shop Seller Center), open <b>Assets</b> → <b>Catalogs</b> → <b>Create</b>.</li>
+        <li><b>Add products</b> → <b>Data feed</b> → <b>Schedule</b>, paste the link above, update <b>daily</b>. Save.</li>
+      </ol></details>
+      <details><summary><b>Threads and X</b></summary><p style="margin:8px 0 0">These don't use product lists. Post from each shirt's Social page; the caption includes the shirt's link.</p></details>
+    </div>
+  </section>
+
   <form class="ad-card" method="POST" action="/admin/social/platforms">
     <div class="ad-card-head"><h2>Platforms you use</h2><span class="muted">Turn one off and it leaves the list and every shirt's Social page</span></div>
     <div class="sl-plats"><% platforms.forEach(p => { %><label><input type="checkbox" name="on" value="<%= p.key %>" <%= enabled.includes(p.key) ? 'checked' : '' %>> <%= p.name %> <span class="muted" style="font-size:13px">(again every <%= p.every %> days)</span></label><% }) %></div>
     <div><button class="btn" type="submit">Save</button></div>
   </form>
 </div></section>
+<script>
+  document.getElementById('copyFeed').addEventListener('click', async e => {
+    const f = document.getElementById('feedUrl');
+    try { await navigator.clipboard.writeText(f.value); e.target.textContent = 'Copied ✓'; setTimeout(() => { e.target.textContent = 'Copy link'; }, 1500); }
+    catch (err) { f.select(); }
+  });
+</script>
 <%- include('../partials/v2/foot') %>

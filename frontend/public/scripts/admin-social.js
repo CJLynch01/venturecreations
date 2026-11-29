@@ -20,7 +20,11 @@
   pics.addEventListener("click", e => {
     const b = e.target.closest(".so-pic"); if (!b) return;
     const src = b.dataset.src, n = picked.indexOf(src);
-    if (n >= 0) picked.splice(n, 1); else picked.push(src);
+    const note = document.getElementById("soPickMsg");
+    if (n >= 0) picked.splice(n, 1);
+    else if (picked.length >= 5) { note.textContent = "That's 5, the most a post uses. Tap one to take it out first."; return; }
+    else picked.push(src);
+    note.textContent = "";
     showPicked(); renderAll();
   });
 

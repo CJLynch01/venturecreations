@@ -39,7 +39,8 @@
       <h1>Social · <em><%= product.name %></em></h1>
       <p style="margin:6px 0 0"><a class="btn ghost" href="/admin/products/edit/<%= product._id %>" style="padding:9px 14px">Edit</a>
         <a class="btn ghost" href="/admin/products/<%= product._id %>/styles" style="padding:9px 14px">Printify</a>
-        <a class="btn ghost" href="/admin/social" style="padding:9px 14px">To post list</a></p></div>
+        <a class="btn ghost" href="/admin/social" style="padding:9px 14px">To post list</a></p>
+      <p class="muted" style="margin:6px 0 0;font-size:13px">Linking the whole shop to Pinterest, Facebook, Instagram, Google or TikTok: see <a href="/admin/social#link-shop">Link your shop</a>.</p></div>
     <a class="btn ghost" href="<%= url %>" target="_blank" rel="noopener">See it in the shop</a>
   </div>
 
@@ -49,7 +50,8 @@
 
   <form method="POST" action="/admin/products/<%= product._id %>/social" id="soForm" class="so">
     <section class="ad-card">
-      <div class="ad-card-head"><h2>1. Pick the pictures</h2><span class="muted">Tap in the order you want them. The first one is the cover.</span></div>
+      <div class="ad-card-head"><h2>1. Pick 1 to 5 pictures</h2><span class="muted">Tap them in the order you want. The first one is the cover. Tap again to take one out.</span></div>
+      <p class="so-count" id="soPickMsg" aria-live="polite" style="margin:0"></p>
       <div class="so-pics" id="soPics">
         <% pictures.forEach(pic => { const n = picked.indexOf(pic.src); %>
           <button type="button" class="so-pic" data-src="<%= pic.src %>" aria-pressed="<%= n >= 0 %>" aria-label="<%= pic.mockup ? 'Printify mockup' : 'Photo' %><%= pic.label ? ', ' + pic.label : '' %>">
