@@ -302,3 +302,31 @@ export async function deleteProducts(list = []) {
   if (!shop) return;
   for (const p of list) await call("DELETE", `/shops/${shop.id}/products/${p.id}.json`).catch(() => {});
 }
+
+// ---- Backfill: designs already in her other Printify stores (Etsy etc.), read only ----
+// Each one: the store, title, which shirt and print shop, the front design (upload id + placement) and a mockup.
+export async function otherStoreDesigns() {
+  const site = await websiteShop();
+  const out = [];
+  for (const s of (await shops()).filter(x => !site || x.id !== site.id)) {
+    for (let page = 1; page <= 10; page++) {
+      const r = await get(`/shops/${s.id}/products.json?limit=50&page=${page}`);
+      for (const p of r.data || []) {
+        const front = (p.print_areas || []).flatMap(a => a.placeholders || []).find(ph => ph.position === "front" && (ph.images || []).length);
+        const img = front?.images?.[0];
+        if (!img?.id) continue;
+        out.push({ shop: s.title, channel: s.channel, id: p.id, title: p.title, blueprintId: p.blueprint_id, providerId: p.print_provider_id,
+          image: { id: img.id, x: img.x, y: img.y, scale: img.scale, angle: img.angle || 0 },
+          mockup: (p.images || []).find(i => i.is_default)?.src || p.images?.[0]?.src || "" });
+      }
+      if (!r.next_page_url || !(r.data || []).length) break;
+    }
+  }
+  return out;
+}
+
+// A preview link for an uploaded design (shown in admin as the print file)
+export async function uploadPreview(id) {
+  const u = await get(`/uploads/${id}.json`, DAY).catch(() => null);
+  return u?.preview_url || "";
+}

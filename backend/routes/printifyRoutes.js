@@ -12,6 +12,7 @@ import { vinylShirts } from "../lib/offers.js";
 import Order from "../models/Order.js";
 import { approve, cancelDraft, redoDraft, checkShipments } from "../lib/printifyOrders.js";
 import { orderLabel } from "../lib/orders.js";
+import { backfillPlan, startBackfill, job as backfillJob } from "../lib/backfill.js";
 import {
   printifyEnabled, clearPrintifyCache, shops, channelName, websiteShop, setWebsiteShop,
   TYPES, typeLabel, searchCatalog, blueprint, compareShops, shopOptions, checkCosts, costBySize, sortSizes,
@@ -19,7 +20,7 @@ import {
 } from "../lib/printify.js";
 
 const router = express.Router();
-router.use(["/printify", "/blanks", "/vinyl-shirts", "/products/:id/styles", "/products/:id/print-file", "/approvals"], ensureAdmin);
+router.use(["/printify", "/blanks", "/vinyl-shirts", "/products/:id/styles", "/products/:id/print-file", "/approvals", "/backfill"], ensureAdmin);
 
 const asList = v => (Array.isArray(v) ? v : v == null ? [] : [v]).map(String);
 const errText = e => e?.message || String(e);
@@ -277,6 +278,23 @@ router.post("/products/:id/styles", async (req, res) => {
   } catch (e) {
     res.redirect(`/admin/products/${product._id}/styles?problem=${encodeURIComponent(errText(e))}`);
   }
+});
+
+// ---- Backfill: set up the shirts already on the site, using designs from her other Printify stores ----
+router.get("/backfill", async (req, res) => {
+  let plan = null, error = "";
+  if (!backfillJob.running) { try { plan = await backfillPlan(); } catch (e) { error = errText(e); } }
+  res.render("admin/backfill", { title: "Backfill shirts", plan, job: backfillJob, error, typeLabel });
+});
+
+router.get("/backfill/status", (req, res) => res.json(backfillJob));
+
+router.post("/backfill", (req, res) => {
+  const ids = asList(req.body.do).filter(id => /^[0-9a-f]{24}$/.test(id));
+  const items = ids.map(id => ({ productId: id, designId: String(req.body[`design_${id}`] || ""), keepPrice: req.body[`keep_${id}`] === "1" }))
+    .filter(it => it.designId);
+  try { if (items.length) startBackfill(items); res.redirect("/admin/backfill"); }
+  catch (e) { res.redirect("/admin/backfill"); }
 });
 
 // ---- Approvals: printed orders wait here as Printify drafts until Elisha sends or cancels them ----
