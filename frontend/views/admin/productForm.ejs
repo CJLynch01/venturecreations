@@ -39,28 +39,25 @@
       <h2>The shirt</h2>
       <div class="field"><label for="pf-name">Name</label>
         <input type="text" id="pf-name" name="name" value="<%= product.name || '' %>" maxlength="140" required placeholder="Sugar Skull Bloom"></div>
-      <div class="field pf-price"><label for="pf-price">Price</label>
+      <div class="field pf-price"><label for="pf-price">Base price <span class="muted" style="font-weight:400;font-size:13px">(vinyl, and shown until it's set up; printed prices are on Styles &amp; printing)</span></label>
         <div class="pf-money"><span>$</span><input type="text" inputmode="decimal" id="pf-price" name="price" value="<%= product.price != null && product.price !== '' ? (Number(product.price) ? Number(product.price).toFixed(2) : product.price) : '' %>" required placeholder="24.00"></div></div>
       <div class="field"><label for="pf-desc">Description</label>
         <textarea id="pf-desc" name="description" rows="5" maxlength="5000" placeholder="What the design is, who it's for, the shirt and how it fits. Shows on the shirt's page and in Google."><%= product.description || '' %></textarea></div>
     </section>
 
     <section class="ad-card form">
-      <h2>Sizes &amp; colors</h2>
-      <fieldset class="field"><legend class="lbl">Sizes</legend>
-        <div class="pf-checks">
-          <% sizeOptions.concat(extraSizes).forEach(z => { %>
-            <label class="pf-check"><input type="checkbox" name="sizes" value="<%= z %>" <%= has(product.sizes, z) ? 'checked' : '' %>><span><%= z %></span></label>
-          <% }) %>
-        </div></fieldset>
-      <fieldset class="field"><legend class="lbl">Colors</legend>
-        <div class="pf-checks">
-          <% colorOptions.concat(extraColors).forEach(c => { %>
-            <label class="pf-check pf-color"><input type="checkbox" name="colors" value="<%= c %>" <%= has(product.colors, c) ? 'checked' : '' %>><span><i style="background:<%= shop.colorHex(c) %>"></i><%= c %></span></label>
-          <% }) %>
-        </div></fieldset>
-      <div class="field"><label for="pf-other">Other colors (optional, separate with commas)</label>
-        <input type="text" id="pf-other" name="otherColors" placeholder="Mint, Lavender"></div>
+      <h2>Sizes, colors &amp; prices</h2>
+      <%# kept as they were for shirts that aren't set up yet, so they keep selling until their design file is in %>
+      <% (product.sizes || []).forEach(z => { %><input type="hidden" name="sizes" value="<%= z %>"><% }) %>
+      <% (product.colors || []).forEach(c => { %><input type="hidden" name="colors" value="<%= c %>"><% }) %>
+      <% if (printed.some(p => p.sent)) { %>
+        <ul style="margin:0;padding-left:18px;display:grid;gap:4px">
+          <% printed.forEach(p => { %><li><b><%= p.name %></b>: <%= p.colors %> colors · <%= p.sizes.join(', ') %><%= p.sent ? '' : ' (not sent to Printify yet)' %></li><% }) %>
+        </ul>
+      <% } else { %>
+        <p class="muted" style="margin:0">This shirt isn't set up for printing yet<%= (product.colors || []).length ? ` (it's still selling in ${product.colors.length} color${product.colors.length === 1 ? '' : 's'} the old way)` : '' %>. Add its design file on Styles &amp; printing.</p>
+      <% } %>
+      <p style="margin:6px 0 0"><% if (isEdit) { %><a class="btn ghost" href="/admin/products/<%= product._id %>/styles" style="padding:9px 14px">Colors, sizes &amp; prices on Styles &amp; printing →</a><% } else { %><span class="muted">After you add the shirt, set its colors, sizes and prices on its Styles &amp; printing page.</span><% } %></p>
     </section>
 
     <section class="ad-card form">

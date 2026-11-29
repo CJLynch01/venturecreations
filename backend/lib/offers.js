@@ -29,7 +29,8 @@ export function offerFor(product, ctx) {
   for (const st of product.styles || []) {
     const b = ctx.blanks.get(String(st.blank));
     if (!b || !b.active || !styleProducts(product, st).length) continue;      // only styles that are in Printify
-    const priced = sortSizes(b.sizes || []).map(size => ({ size, price: mget(st.prices, size) || mget(b.prices, size) })).filter(s => s.price);
+    const mySizes = (st.sizes || []).length ? st.sizes : (b.sizes || []);      // the design's own sizes, if she picked some
+    const priced = sortSizes((b.sizes || []).filter(z => mySizes.includes(z))).map(size => ({ size, price: mget(st.prices, size) || mget(b.prices, size) })).filter(s => s.price);
     const hex = Object.fromEntries((b.allColors || []).map(c => [c.title, c.hex]));
     const mine = (st.colors || []).length ? st.colors : (b.colors || []);       // the design's own colors, if she picked some
     // Only color + size combinations that are really in this design's Printify products can be bought

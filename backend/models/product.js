@@ -44,6 +44,7 @@ const productSchema = new mongoose.Schema({
     mockups: { type: Map, of: String, default: {} },               // color -> Printify mockup picture
     prices: { type: Map, of: Number, default: {} },                // this design's own price per size (cents); empty = the blank's price
     colors: { type: [String], default: [] },                       // this design's colors on this blank; empty = all of the blank's colors
+    sizes: { type: [String], default: [] },                        // this design's sizes on this blank; empty = all of the blank's sizes
     syncedAt: Date,
     error: String,
   }],

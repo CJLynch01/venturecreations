@@ -23,7 +23,7 @@ export async function sendToPrintify(product, { onlyBlank = null } = {}) {
   for (const st of styles) {
     const blank = blanks.find(x => String(x._id) === String(st.blank));
     if (!blank) continue;
-    const common = { product, blank, prices: st.prices || {}, colors: st.colors || [] };
+    const common = { product, blank, prices: st.prices || {}, colors: st.colors || [], sizes: st.sizes || [] };
     if (versions.length) {
       st.versions = st.versions || [];
       for (const v of versions) {

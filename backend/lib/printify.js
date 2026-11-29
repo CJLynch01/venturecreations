@@ -257,13 +257,14 @@ export async function uploadDesign(url, name) {
 
 // Make or update this design's Printify product(s) on one blank. Colors x sizes over 100 are split into several
 // products (Printify's limit); customers never see that. Returns { products, mockups } to save on the style.
-export async function syncStyle({ product, blank, imageId, existing = [], prices = {}, colors = [], textColor = "" }) {
+export async function syncStyle({ product, blank, imageId, existing = [], prices = {}, colors = [], sizes = [], textColor = "" }) {
   const shop = await websiteShop();
   if (!shop) throw new Error("Pick the website store on the Printify page first.");
   // the design's own colors (if she picked some), always within the blank's colors
   const mine = (colors || []).length ? colors : blank.colors;
-  const wanted = blank.variants.filter(v => blank.colors.includes(v.color) && mine.includes(v.color) && blank.sizes.includes(v.size));
-  if (!wanted.length) throw new Error(`No colors picked for ${blank.name}.`);
+  const mySizes = (sizes || []).length ? sizes : blank.sizes;
+  const wanted = blank.variants.filter(v => blank.colors.includes(v.color) && mine.includes(v.color) && blank.sizes.includes(v.size) && mySizes.includes(v.size));
+  if (!wanted.length) throw new Error(`No colors or sizes picked for ${blank.name}.`);
   const own = size => (prices instanceof Map ? prices.get(size) : prices?.[size]);
   const priceOf = size => own(size) || (blank.prices instanceof Map ? blank.prices.get(size) : blank.prices?.[size]);
   const sellable = wanted.filter(v => priceOf(v.size));

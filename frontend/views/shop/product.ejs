@@ -74,7 +74,11 @@
         <span class="muted" style="font-size:13px">Tell us what goes on your shirt. Questions? <a href="/contact">Contact us</a>.</span></div>
     <% } %>
     <div class="msg" id="buyMsg" role="alert"></div>
-    <button class="btn block" type="submit">Add to cart</button>
+    <% if (offer.length || (product.sizes || []).length || (product.colors || []).length) { %>
+      <button class="btn block" type="submit">Add to cart</button>
+    <% } else { %>
+      <button class="btn block" type="button" disabled>Coming soon</button>
+    <% } %>
     <div class="ship">
       <span id="howLine"><b>Made to order</b> just for you.</span>
       <span>Free shipping over $<%= shop.FREE_SHIPPING_OVER %> · Satisfaction guarantee</span>

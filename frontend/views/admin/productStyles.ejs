@@ -65,6 +65,10 @@
   .pv-sw button[aria-pressed="true"]{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
   .ps-field select{padding:10px 12px;border:1px solid var(--line);font:inherit}
   @media (max-width:760px){.pv{grid-template-columns:1fr}}
+  .ps-szs{display:flex;flex-wrap:wrap;gap:6px}
+  .ps-szs label{border:1px solid var(--line);padding:6px 12px;cursor:pointer;background:var(--card);font-weight:600;font-size:14px}
+  .ps-szs input{position:absolute;opacity:0;pointer-events:none}
+  .ps-szs label:has(input:checked){background:var(--ink);color:#fff;border-color:var(--ink)}
   .ps-prices summary{cursor:pointer;padding:6px 0}
   .ps-ptable{border-collapse:collapse;font-size:14px}
   .ps-ptable th,.ps-ptable td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}
@@ -80,6 +84,7 @@
     <p class="muted" style="margin:4px 0 0">Which shirts <b><%= product.name %></b> comes in. Printed styles are made and shipped by Printify; Vinyl is made by you.</p></div>
 
   <% if (saved === '1') { %><p class="pf-ok" role="status">Saved.</p><% } %>
+  <% if (saved === 'added') { %><p class="pf-ok" role="status">Shirt added. Now drop in its design file, tick the styles it comes in, and Save and send to Printify. It isn't for sale until then.</p><% } %>
   <% if (saved === 'sent') { %><p class="pf-ok" role="status">Sent to Printify. Their mockups are under each style below.</p><% } %>
   <% if (saved === 'partial') { %><p class="card" style="border-left:3px solid #b3261e;margin:0">Some styles didn't go through. The reason is shown on each one.</p><% } %>
   <% if (problem) { %><p class="card" style="border-left:3px solid #b3261e;margin:0"><%= problem %></p><% } %>
@@ -185,8 +190,11 @@
       </div>
       <% (product.styles || []).forEach(st => { const b = blanks.find(x => String(x._id) === String(st.blank)); if (!b) return; const cost = costOf(b), own = st.prices || {}; const anyOwn = Object.keys(own).length; %>
         <% const mineC = (st.colors || []).length ? st.colors : (b.colors || []); const hexC = Object.fromEntries((b.allColors || []).map(c => [c.title, c.hex])); %>
-        <details class="ps-prices ps-colors" <%= (st.colors || []).length ? 'open' : '' %>><summary><b><%= b.name %>: colors for this design</b> <span class="muted" style="font-size:13px" data-ccount><%= mineC.length %> of <%= (b.colors || []).length %></span></summary>
+        <% const mineS = (st.sizes || []).length ? st.sizes : (b.sizes || []); %>
+        <details class="ps-prices ps-colors" <%= (st.colors || []).length || (st.sizes || []).length ? 'open' : '' %>><summary><b><%= b.name %>: colors &amp; sizes for this design</b> <span class="muted" style="font-size:13px"><span data-ccount><%= mineC.length %> of <%= (b.colors || []).length %></span> colors · <%= mineS.length %> of <%= (b.sizes || []).length %> sizes</span></summary>
           <input type="hidden" name="colorsShown_<%= b._id %>" value="1">
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0"><span style="font-size:14px">Sizes:</span>
+            <div class="ps-szs"><% (b.sizes || []).forEach(z => { %><label><input type="checkbox" name="sizes_<%= b._id %>" value="<%= z %>" <%= mineS.includes(z) ? 'checked' : '' %>><%= z %></label><% }) %></div></div>
           <div style="display:flex;gap:8px;margin:6px 0 10px"><button class="btn ghost" type="button" data-call style="padding:6px 10px">All</button><button class="btn ghost" type="button" data-cnone style="padding:6px 10px">None</button></div>
           <div class="ps-vc"><% (b.colors || []).forEach(c => { %><label><input type="checkbox" name="colors_<%= b._id %>" value="<%= c %>" <%= mineC.includes(c) ? 'checked' : '' %>><i style="background:<%= hexC[c] || '#ccc' %>"></i><%= c %></label><% }) %></div>
           <p class="muted" style="margin:6px 0 0;font-size:12px">Tap to add or remove a color for this design only. With every color on, it follows the blank (colors you add to the blank later show up here too). Save and send to Printify afterward.</p>
@@ -347,7 +355,7 @@
 
   // per-design colors: All / None and the "N of M" count
   document.querySelectorAll('.ps-colors').forEach(box => {
-    const boxes = () => [...box.querySelectorAll('input[type=checkbox]')];
+    const boxes = () => [...box.querySelectorAll('input[name^="colors_"]')];
     const count = () => { box.querySelector('[data-ccount]').textContent = `${boxes().filter(i => i.checked).length} of ${boxes().length}`; };
     box.querySelector('[data-call]').addEventListener('click', () => { boxes().forEach(i => i.checked = true); count(); dirty = true; });
     box.querySelector('[data-cnone]').addEventListener('click', () => { boxes().forEach(i => i.checked = false); count(); dirty = true; });

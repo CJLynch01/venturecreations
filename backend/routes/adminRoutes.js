@@ -1,6 +1,7 @@
 // routes/adminRoutes.js
 import express from "express";
 import Product from "../models/product.js";
+import Blank from "../models/Blank.js";
 import { ensureAdmin } from "../middleware/auth.js";
 import ContactMessage from "../models/ContactMessage.js";
 import Idea, { IDEA_STATUSES } from "../models/Idea.js";
@@ -342,14 +343,19 @@ function productFromForm(b) {
 }
 const formProblem = p => !p.name ? "Give the shirt a name."
   : !Number.isFinite(p.price) ? "Add a price."
-  : !p.sizes.length ? "Pick at least one size."
-  : !p.colors.length ? "Pick at least one color."
-  : !p.images.length ? "Add at least one photo." : "";
+  : !p.images.length ? "Add at least one photo." : "";   // sizes and colors come from Styles & printing
 
 async function renderProductForm(res, product, error = "") {
   const categories = (await Product.distinct("category")).flatMap(c => list(c)).filter((x, i, a) => a.indexOf(x) === i).sort();
+  // Colors, sizes and prices live on Styles & printing now; the edit page shows a summary of them
+  const blanks = (product.styles || []).length ? await Blank.find({ _id: { $in: product.styles.map(s => s.blank) } }, { name: 1, colors: 1, sizes: 1 }).lean() : [];
+  const printed = (product.styles || []).map(st => {
+    const b = blanks.find(x => String(x._id) === String(st.blank)); if (!b) return null;
+    const sent = (st.products || []).length || (st.versions || []).some(v => (v.products || []).length);
+    return { name: b.name, colors: (st.colors || []).length || (b.colors || []).length, sizes: (st.sizes || []).length ? st.sizes : (b.sizes || []), sent };
+  }).filter(Boolean);
   res.status(error ? 400 : 200).render("admin/productForm", {
-    title: product._id ? `Edit ${product.name}` : "Add a shirt", product, error,
+    title: product._id ? `Edit ${product.name}` : "Add a shirt", product, error, printed,
     seasons: SEASONS, sizeOptions: SIZE_OPTIONS, colorOptions: COLOR_OPTIONS, categories, uploadsEnabled: uploadsEnabled(),
   });
 }
@@ -378,8 +384,8 @@ router.post("/products/new", ensureAdmin, async (req, res) => {
     const p = productFromForm(req.body);
     const problem = formProblem(p);
     if (problem) return renderProductForm(res, { ...p, price: req.body.price }, problem);
-    await Product.create(p);
-    res.redirect("/admin/products?saved=added");
+    const made = await Product.create(p);
+    res.redirect(`/admin/products/${made._id}/styles?saved=added`);   // next: its design file, styles, colors and prices
   } catch (err) {
     console.error("Error adding product:", err);
     res.status(500).send("Failed to add product.");

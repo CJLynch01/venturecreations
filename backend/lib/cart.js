@@ -49,6 +49,7 @@ export async function addItem(req, { productId, size, color, style = "", version
     if (!priceOf(styles, style, color, size, version)) throw Object.assign(new Error(size ? "That color and size isn't available." : "Choose a size."), { status: 400 });
   } else {
     style = ""; version = "";
+    if (!(product.sizes || []).length && !(product.colors || []).length) throw Object.assign(new Error("This shirt isn't for sale yet."), { status: 400 });
     if (product.sizes?.length && !product.sizes.includes(size)) throw Object.assign(new Error("Choose a size."), { status: 400 });
     if (product.colors?.length && !product.colors.includes(color)) throw Object.assign(new Error("Choose a color."), { status: 400 });
   }

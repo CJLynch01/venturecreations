@@ -270,10 +270,16 @@ router.post("/products/:id/styles", async (req, res) => {
       const blank = await Blank.findById(st.blank, { colors: 1 }).lean();
       const picked = asList(b[`colors_${st.blank}`]).filter(c => blank?.colors.includes(c));
       st.colors = blank && picked.length === blank.colors.length ? [] : picked;   // all of them = follow the blank
+      const bs = await Blank.findById(st.blank, { sizes: 1 }).lean();
+      const pickedSizes = asList(b[`sizes_${st.blank}`]).filter(z => bs?.sizes.includes(z));
+      st.sizes = bs && pickedSizes.length === bs.sizes.length ? [] : pickedSizes;
     }
   }
   if (keep.some(st => b[`colorsShown_${st.blank}`] === "1" && !(st.colors || []).length && !asList(b[`colors_${st.blank}`]).length)) {
     return res.redirect(`/admin/products/${product._id}/styles?problem=${encodeURIComponent("Pick at least one color for each style (or untick the style).")}`);
+  }
+  if (keep.some(st => b[`colorsShown_${st.blank}`] === "1" && !asList(b[`sizes_${st.blank}`]).length)) {
+    return res.redirect(`/admin/products/${product._id}/styles?problem=${encodeURIComponent("Pick at least one size for each style (or untick the style).")}`);
   }
   product.styles = keep;
   // text color names and swatches can be edited in place
