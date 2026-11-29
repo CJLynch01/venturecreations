@@ -362,6 +362,24 @@ async function applyPrice(productId, price) {
   await product.save();
 }
 
+// Price for each size of each printed style, from the Edit page table (pprice_<blankId>_<size>)
+async function applySizePrices(productId, b) {
+  const product = await Product.findById(productId);
+  if (!product) return;
+  for (const st of product.styles || []) {
+    const fields = Object.entries(b).filter(([k]) => k.startsWith(`pprice_${st.blank}_`));
+    if (!fields.length) continue;
+    const own = new Map(Object.entries(Object.fromEntries(st.prices || new Map())));
+    for (const [k, v] of fields) {
+      const size = k.slice(`pprice_${st.blank}_`.length), n = parseFloat(v);
+      if (Number.isFinite(n) && n > 0) own.set(size, Math.round(n * 100));
+    }
+    st.prices = own;
+  }
+  product.markModified("styles");
+  await product.save();
+}
+
 // What the shop offers, from the Edit page: shirt colors and sizes per printed style, out of what's built in Printify.
 // Only the shop changes; nothing is sent to Printify (that's Styles & printing).
 const builtOf = (st, bl) => {
@@ -391,13 +409,23 @@ async function applyShopChoices(productId, b) {
 async function renderProductForm(res, product, error = "") {
   const categories = (await Product.distinct("category")).flatMap(c => list(c)).filter((x, i, a) => a.indexOf(x) === i).sort();
   // Colors, sizes and prices live on Styles & printing now; the edit page shows a summary of them
-  const blanks = (product.styles || []).length ? await Blank.find({ _id: { $in: product.styles.map(s => s.blank) } }, { name: 1, colors: 1, sizes: 1, allColors: 1, variants: 1 }).lean() : [];
+  const blanks = (product.styles || []).length ? await Blank.find({ _id: { $in: product.styles.map(s => s.blank) } }, { name: 1, colors: 1, sizes: 1, allColors: 1, variants: 1, prices: 1 }).lean() : [];
   // the shop's choices, out of what's built in Printify for each style
   const printed = (product.styles || []).map(st => {
     const b = blanks.find(x => String(x._id) === String(st.blank)); if (!b) return null;
     const built = builtOf(st, b);
     const hex = Object.fromEntries((b.allColors || []).map(c => [c.title, c.hex]));
-    return { id: String(b._id), name: b.name, sent: built.colors.length > 0,
+    // price per size: this design's own, else the blank's; Printify's cost (highest over the colors) and the size's extra
+    const own = st.prices || {}, bp = b.prices || {};
+    const baseBlank = Math.min(...built.sizes.map(z => bp[z]).filter(Boolean));
+    const prices = built.sizes.map(z => {
+      const costs = (b.variants || []).filter(v => v.size === z && v.cost).map(v => v.cost);
+      const extra = bp[z] && Number.isFinite(baseBlank) ? bp[z] - baseBlank : 0;
+      // no prices of its own yet: start from the shirt's price (plus the size's extra), else the blank's
+      const start = Object.keys(own).length ? (own[z] || bp[z]) : (product.price > 0 ? Math.round(product.price * 100) + extra : bp[z]);
+      return { size: z, price: start || null, cost: costs.length ? Math.max(...costs) : null, extra };
+    });
+    return { id: String(b._id), name: b.name, sent: built.colors.length > 0, prices,
       allColors: built.colors.map(c => ({ name: c, hex: hex[c] || "#cccccc" })),
       on: (st.shopColors || []).length ? built.colors.filter(c => st.shopColors.includes(c)) : built.colors,
       allSizes: built.sizes, sizesOn: (st.shopSizes || []).length ? built.sizes.filter(z => st.shopSizes.includes(z)) : built.sizes };
@@ -461,8 +489,12 @@ router.post("/products/edit/:id", ensureAdmin, async (req, res) => {
     // The price here is the shirt's price: when it changes (or a style has no prices of its own yet), every printed
     // style follows it for S-XL and bigger sizes keep the shirt's usual extra. Fine-tuning per size on Styles &
     // printing is kept until this price is changed again.
+    // Prices per size come from the table on this page when it's there (the main price fills it in on the page);
+    // otherwise the main price sets them (S-XL = price, bigger sizes + the shirt's usual extra)
+    const hasTable = Object.keys(req.body).some(k => k.startsWith("pprice_"));
     const unpriced = (before?.styles || []).some(st => !Object.keys(st.prices || {}).length);
-    if (!before || before.price !== p.price || unpriced) await applyPrice(req.params.id, p.price);
+    if (hasTable) await applySizePrices(req.params.id, req.body);
+    else if (!before || before.price !== p.price || unpriced) await applyPrice(req.params.id, p.price);
     await applyShopChoices(req.params.id, req.body);
     res.redirect("/admin/products?saved=updated");
   } catch (err) {

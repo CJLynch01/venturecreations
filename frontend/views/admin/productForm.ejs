@@ -66,6 +66,13 @@
             <div class="pf-sizes"><span class="muted" style="font-size:13px">Sizes:</span>
               <% p.allSizes.forEach(z => { %><label><input type="checkbox" name="esizes_<%= p.id %>" value="<%= z %>" <%= p.sizesOn.includes(z) ? 'checked' : '' %>><span><%= z %></span></label><% }) %>
             </div>
+            <div class="tablewrap"><table class="pf-ptable"><thead><tr><th>Size</th><th>Price</th><th>Printify cost</th><th>You keep</th></tr></thead><tbody>
+              <% p.prices.forEach(r => { %>
+                <tr data-cost="<%= r.cost || '' %>" data-extra="<%= r.extra %>"><td><b><%= r.size %></b></td>
+                  <td>$<input name="pprice_<%= p.id %>_<%= r.size %>" inputmode="decimal" value="<%= r.price ? (r.price / 100).toFixed(2) : '' %>" aria-label="<%= p.name %> <%= r.size %> price"></td>
+                  <td class="tabnum"><%= r.cost ? '$' + (r.cost / 100).toFixed(2) : '—' %></td><td class="tabnum pf-keep">—</td></tr>
+              <% }) %>
+            </tbody></table></div>
           </div>
         <% }) %>
       <% } else { %>
@@ -114,6 +121,11 @@
   .pf-swatches label:has(input:not(:checked)){opacity:.4;text-decoration:line-through}
   .pf-swatches label:has(input:checked){border-color:var(--ink)}
   .pf-swatches label:has(input:focus-visible),.pf-sizes label:has(input:focus-visible){outline:2px solid var(--brand)}
+  .pf-ptable{border-collapse:collapse;font-size:14px;margin-top:4px}
+  .pf-ptable th,.pf-ptable td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right}
+  .pf-ptable th:first-child,.pf-ptable td:first-child{text-align:left}
+  .pf-ptable input{width:84px;padding:7px;border:1px solid var(--line);font:inherit;text-align:right}
+  .pf-low{color:#b3261e;font-weight:700}
   .pf-sizes{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
   .pf-sizes label{font-weight:700;padding:6px 12px}
   .pf-sizes label:has(input:checked){background:var(--ink);color:#fff;border-color:var(--ink)}
@@ -129,6 +141,23 @@
     s.querySelector('[data-none]').addEventListener('click', () => { boxes().forEach(i => i.checked = false); count(); });
     s.addEventListener('change', count);
   });
+  // price per size: "you keep" as she types; changing the main price fills every size (bigger sizes keep their extra)
+  const money = c => (c < 0 ? '-$' : '$') + Math.abs(c / 100).toFixed(2);
+  const rows = [...document.querySelectorAll('.pf-ptable tr[data-extra]')];
+  const keep = () => rows.forEach(r => {
+    const price = Math.round(parseFloat(r.querySelector('input').value) * 100), cost = +r.dataset.cost, cell = r.querySelector('.pf-keep');
+    if (!price || !cost) { cell.textContent = '—'; cell.classList.remove('pf-low'); return; }
+    const k = price - cost - (Math.round(price * 0.029) + 30); cell.textContent = money(k); cell.classList.toggle('pf-low', k < 500);
+  });
+  const main = document.getElementById('pf-price');
+  if (main) main.addEventListener('input', () => {
+    const base = Math.round(parseFloat(main.value) * 100); if (!base) return;
+    rows.forEach(r => { r.querySelector('input').value = ((base + (+r.dataset.extra || 0)) / 100).toFixed(2); });
+    keep();
+  });
+  document.addEventListener('input', e => { if (e.target.closest('.pf-ptable')) keep(); });
+  keep();
+
   const form = document.getElementById('productForm');
   if (form) form.addEventListener('submit', e => {
     const bad = styles.find(s => !s.querySelector('input[name^="ecolors_"]:checked') || !s.querySelector('input[name^="esizes_"]:checked'));

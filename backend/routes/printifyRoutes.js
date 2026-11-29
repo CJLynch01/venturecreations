@@ -257,14 +257,13 @@ router.post("/products/:id/styles", async (req, res) => {
   for (const id of chosen) if (!keep.some(s => String(s.blank) === id) && await Blank.exists({ _id: id })) keep.push({ blank: id, products: [] });
   // this design's own prices (blank = use the blank's price)
   for (const st of keep) {
-    const own = new Map();
-    for (const [k, v] of Object.entries(b)) {
-      const m = k.match(/^own_([0-9a-f]{24})_(.+)$/);
-      if (!m || m[1] !== String(st.blank)) continue;
-      const n = parseFloat(v);
-      if (Number.isFinite(n) && n > 0) own.set(m[2], Math.round(n * 100));
+    // prices live on the Edit page now; only change them here if a price table was on this page
+    const fields = Object.entries(b).filter(([k]) => { const m = k.match(/^own_([0-9a-f]{24})_(.+)$/); return m && m[1] === String(st.blank); });
+    if (fields.length) {
+      const own = new Map();
+      for (const [k, v] of fields) { const n = parseFloat(v); if (Number.isFinite(n) && n > 0) own.set(k.split("_").slice(2).join("_"), Math.round(n * 100)); }
+      st.prices = own;
     }
-    st.prices = own;
     // this design's colors: only sent once the color list was on the page (a style ticked before saving has none yet)
     if (b[`colorsShown_${st.blank}`] === "1") {
       const blank = await Blank.findById(st.blank, { colors: 1 }).lean();

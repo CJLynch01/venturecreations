@@ -231,16 +231,7 @@
           <div class="ps-vc"><% (b.colors || []).forEach(c => { %><label><input type="checkbox" name="colors_<%= b._id %>" value="<%= c %>" <%= mineC.includes(c) ? 'checked' : '' %>><i style="background:<%= hexC[c] || '#ccc' %>"></i><%= c %></label><% }) %></div>
           <p class="muted" style="margin:6px 0 0;font-size:12px">Tap to add or remove a color for this design only. With every color on, it follows the blank (colors you add to the blank later show up here too). Save and send to Printify afterward.</p>
         </details>
-        <details class="ps-prices" <%= anyOwn ? 'open' : '' %>><summary><b><%= b.name %>: prices for this design</b> <span class="muted" style="font-size:13px"><%= anyOwn ? 'your own prices' : "using the blank's prices" %></span></summary>
-          <div class="tablewrap"><table class="ps-ptable"><thead><tr><th>Size</th><th>Blank's price</th><th>This design</th><th>Printify cost</th><th>You keep</th></tr></thead><tbody>
-          <% sortS(b.sizes || []).forEach(sz => { const base = (b.prices || {})[sz]; %>
-            <tr data-cost="<%= cost[sz] || '' %>" data-base="<%= base || '' %>"><td><b><%= sz %></b></td><td class="tabnum"><%= money(base) || '—' %></td>
-              <td>$<input name="own_<%= b._id %>_<%= sz %>" inputmode="decimal" placeholder="<%= base ? (base / 100).toFixed(2) : '' %>" value="<%= own[sz] ? (own[sz] / 100).toFixed(2) : '' %>" aria-label="<%= b.name %> <%= sz %> price for this design"></td>
-              <td class="tabnum"><%= money(cost[sz]) || '—' %></td><td class="tabnum ps-keep">—</td></tr>
-          <% }) %>
-          </tbody></table></div>
-          <p class="muted" style="margin:4px 0 0;font-size:12px">Leave a box empty to use the blank's price. You keep = price − Printify's cost − Stripe's fee. Send to Printify again after changing prices.</p>
-        </details>
+        <% if (product._id && st.blank) { %><p class="muted" style="margin:4px 0 0;font-size:13px">Prices for each size are on the shirt's <a href="/admin/products/edit/<%= product._id %>">Edit page</a>.</p><% } %>
         </div>
       <% }) %>
       <% (product.styles || []).forEach(st => { const b = blanks.find(x => String(x._id) === String(st.blank)); const m = mockupList(st); if (!b || !m.length) return; %>
