@@ -4,6 +4,7 @@ import { COLLECTIONS, collectionsFor, missionStyleOf } from "../config/shop.js";
 
 export const SITE_NAME = "Venture Creations";
 export const ETSY_URL = "https://www.etsy.com/shop/VentureCreationShop";
+export const SOCIAL_URLS = ["https://www.instagram.com/venturecreations.shop/", "https://www.facebook.com/profile.php?id=61573874249602"];
 
 // "Bloom Where You're Buried" -> "bloom-where-youre-buried"
 export function slugify(text) {
@@ -85,6 +86,6 @@ export function storeJsonLd(req) {
     url: siteUrl(req) + "/",
     logo: siteUrl(req) + "/images/VentureCreations.webp",
     description: "Custom shirts for every venture: custom missionary shirts, faith, mental health, cats, Día de los Muertos and seasonal tees, made to order.",
-    sameAs: [ETSY_URL],
+    sameAs: [ETSY_URL, ...SOCIAL_URLS],
   };
 }

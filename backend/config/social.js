@@ -5,8 +5,8 @@ export const PLATFORMS = [
     note: "Tall pictures do best. One picture links straight to the shirt; 2 to 5 make a carousel.",
     open: "https://www.pinterest.com/pin-builder/" },
   { key: "instagram", name: "Instagram", w: 1080, h: 1350, max: 20, every: 45, link: false, chars: 2200,
-    note: "Up to 20 pictures in one post. Links don't work in captions, so it says \"link in bio\".",
-    open: "https://www.instagram.com/" },
+    note: "Post from @venturecreations.shop. Up to 20 pictures in one post. Links don't work in captions, so it says \"link in bio\".",
+    open: "https://www.instagram.com/venturecreations.shop/" },
   { key: "facebook", name: "Facebook", w: 1080, h: 1350, max: 10, every: 45, link: true, chars: 2000,
     note: "Pictures plus the link to the shirt.",
     open: "https://www.facebook.com/" },
@@ -28,6 +28,8 @@ export const SEASON_LEAD_DAYS = 21;
 // Meta (Facebook + Instagram) places for the admin dashboard, opened in the Venture Creations business portfolio
 export const META_BUSINESS_ID = "2887724684958591";
 export const META_LINKS = [
+  { name: "Instagram", url: "https://www.instagram.com/venturecreations.shop/", note: "@venturecreations.shop" },
+  { name: "Facebook Page", url: "https://www.facebook.com/profile.php?id=61573874249602", note: "Venture Creations" },
   { name: "Post & messages", url: `https://business.facebook.com/latest/home?business_id=${META_BUSINESS_ID}`, note: "Business Suite: posts, inbox, comments" },
   { name: "Shop", url: `https://business.facebook.com/commerce?business_id=${META_BUSINESS_ID}`, note: "Commerce Manager: shop status, orders view" },
   { name: "Catalog & feed", url: `https://business.facebook.com/commerce?business_id=${META_BUSINESS_ID}`, note: "Catalog → Data sources → Update now" },
