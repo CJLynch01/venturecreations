@@ -258,6 +258,12 @@ app.get("/groups", async (req, res) => {
   res.render("groups", { title: "Group orders", products, mission: missionProduct(products), reqStyle: req.query.style || (req.query.mission === "1" ? "original" : ""), page: "groups" });
 });
 
+// Shipping and return policy (linked in the footer; Facebook, Google and Pinterest shops point to it)
+app.get(["/returns", "/shipping"], (req, res) => {
+  Object.assign(res.locals.seo, { description: "Venture Creations shipping and returns: $4.99 shipping, free over $100. Made-to-order shirts; damaged, misprinted or wrong items replaced or refunded within 30 days." });
+  res.render("returns", { title: "Shipping & returns", page: "returns" });
+});
+
 // Search Bar
 app.get("/search", searchLimiter, async (req, res) => {
   const query = String(req.query.q || "").slice(0, 60);
@@ -314,7 +320,7 @@ app.get("/sitemap.xml", async (req, res) => {
   const day = d => new Date(d || Date.now()).toISOString().slice(0, 10);
   const urls = [
     { loc: "/", pri: "1.0" }, { loc: "/shop", pri: "0.9" }, { loc: "/custom", pri: "0.9" }, { loc: "/groups", pri: "0.7" },
-    { loc: "/blog", pri: "0.5" }, { loc: "/contact", pri: "0.4" },
+    { loc: "/blog", pri: "0.5" }, { loc: "/contact", pri: "0.4" }, { loc: "/returns", pri: "0.3" },
     ...SHOP.MISSION_STYLES.slice(1).filter(s => products.some(p => s.match.test(p.name))).map(s => ({ loc: `/custom?style=${s.id}`, pri: "0.8" })),
     ...SHOP.COLLECTIONS.filter(c => products.some(p => p.collections.includes(c.id))).map(c => ({ loc: `/shop?c=${c.id}`, pri: "0.7" })),
     ...products.filter(p => !SHOP.missionStyleOf(p)).map(p => ({ loc: productPath(p), pri: "0.8", mod: day(p.updatedAt || p.createdAt) })),
