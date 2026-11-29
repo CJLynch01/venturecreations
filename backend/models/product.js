@@ -34,6 +34,7 @@ const productSchema = new mongoose.Schema({
     hex: String,                                       // swatch
     printFile: String,
     printifyImage: { id: String, src: String },
+    shirtColors: { type: [String], default: [] },     // shirt colors this ink goes on (empty = all of the style's colors)
   }],
   styles: [{
     _id: false,

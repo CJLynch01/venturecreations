@@ -9,7 +9,7 @@
   // mockups to show under a style: its own, or (with text colors) a few from each text color
   const mockupList = st => {
     if (!st) return [];
-    if ((product.versions || []).length) return (st.versions || []).flatMap(sv => { const v = product.versions.find(x => x.key === sv.key); return Object.entries(sv.mockups || {}).slice(0, 3).map(([c, src]) => [`${c} · ${v ? v.name : sv.key} text`, src]); }).slice(0, 12);
+    if ((product.versions || []).length) return (st.versions || []).flatMap(sv => { const v = product.versions.find(x => x.key === sv.key); return Object.entries(sv.mockups || {}).slice(0, 3).map(([c, src]) => [`${c} · ${v ? v.name : sv.key} ink`, src]); }).slice(0, 12);
     return Object.entries(st.mockups || {}).slice(0, 8);
   };
   const costOf = b => { const c = {}; (b.variants || []).forEach(v => { if (!v.cost || ((b.colors || []).length && !b.colors.includes(v.color))) return; c[v.size] = Math.max(c[v.size] || 0, v.cost); }); return c; };
@@ -65,6 +65,10 @@
   .pv-sw button[aria-pressed="true"]{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
   .ps-field select{padding:10px 12px;border:1px solid var(--line);font:inherit}
   @media (max-width:760px){.pv{grid-template-columns:1fr}}
+  .ps-ver-wrap{border-bottom:1px solid var(--line);padding-bottom:8px}
+  .ps-ver-wrap .ps-ver{border-bottom:0}
+  .ps-inkshirts summary{cursor:pointer;font-size:14px}
+  .ps-ink-add{grid-template-columns:44px minmax(0,1fr) minmax(0,1.4fr) auto}
   .ps-szs{display:flex;flex-wrap:wrap;gap:6px}
   .ps-szs label{border:1px solid var(--line);padding:6px 12px;cursor:pointer;background:var(--card);font-weight:600;font-size:14px}
   .ps-szs input{position:absolute;opacity:0;pointer-events:none}
@@ -84,6 +88,7 @@
     <p class="muted" style="margin:4px 0 0">Which shirts <b><%= product.name %></b> comes in. Printed styles are made and shipped by Printify; Vinyl is made by you.</p></div>
 
   <% if (saved === '1') { %><p class="pf-ok" role="status">Saved.</p><% } %>
+  <% if (saved === 'ink') { %><p class="pf-ok" role="status">Ink color added, with the shirt colors that go with it ticked. Check them under Ink colors, then Save and send to Printify.</p><% } %>
   <% if (saved === 'added') { %><p class="pf-ok" role="status">Shirt added. Now drop in its design file, tick the styles it comes in, and Save and send to Printify. It isn't for sale until then.</p><% } %>
   <% if (saved === 'sent') { %><p class="pf-ok" role="status">Sent to Printify. Their mockups are under each style below.</p><% } %>
   <% if (saved === 'partial') { %><p class="card" style="border-left:3px solid #b3261e;margin:0">Some styles didn't go through. The reason is shown on each one.</p><% } %>
@@ -144,7 +149,7 @@
           <div class="pv-img"><img id="pv-img" alt="Printify mockup" hidden><span id="pv-empty" class="muted">No Printify picture yet. Click Update preview.</span><span id="pv-busy" hidden>Sending to Printify…</span></div>
           <div class="pv-side">
             <label class="ps-field">Style <select id="pv-style"><% pvStyles.forEach(s => { %><option value="<%= s.blank %>"><%= s.name %></option><% }) %></select></label>
-            <label class="ps-field" id="pv-ver-wrap" <%= vers.length ? '' : 'hidden' %>>Text color <select id="pv-ver"></select></label>
+            <label class="ps-field" id="pv-ver-wrap" <%= vers.length ? '' : 'hidden' %>>Ink color <select id="pv-ver"></select></label>
             <div><span style="font-size:14px">Shirt color: <b id="pv-color-name"></b></span><div class="pv-sw" id="pv-sw"></div></div>
             <button class="btn" type="button" id="pv-update">Update preview</button>
             <span id="pv-msg" class="muted" role="status" style="font-size:13px"></span>
@@ -155,25 +160,50 @@
     </div>
 
     <div class="card" id="text-colors" style="display:grid;gap:12px;scroll-margin-top:120px">
-      <h2 style="margin:0">Text colors <span class="muted" style="font-size:15px">(optional)</span></h2>
-      <p class="muted" style="margin:0;font-size:14px">For a design that comes in different lettering colors (P-Day in yellow, pink, green…). Each text color has its own print file, and customers pick one. Leave this empty for a design with one look.</p>
-      <% vers.forEach(v => { %>
+      <%
+        // every shirt color this design is offered in (all its styles), with swatches, for each ink's shirt colors
+        const shirtPal = new Map();
+        (product.styles || []).forEach(st => { const b = blanks.find(x => String(x._id) === String(st.blank)); if (!b) return;
+          const mine = (st.colors || []).length ? st.colors : (b.colors || []); const hx = Object.fromEntries((b.allColors || []).map(c => [c.title, c.hex]));
+          mine.forEach(c => { if (!shirtPal.has(c)) shirtPal.set(c, hx[c] || '#cccccc'); }); });
+        const palette = [...shirtPal];
+        const hasFile = !!(product.printFile || (product.printifyImage && product.printifyImage.id));
+      %>
+      <h2 style="margin:0">Ink colors <span class="muted" style="font-size:15px">(optional)</span></h2>
+      <p class="muted" style="margin:0;font-size:14px">Offer the design in more than one ink: black ink on light shirts, white ink on dark shirts, gold, pink… Customers pick the ink, then a shirt color that goes with it. Skip this for many-color designs like Día de los Muertos.</p>
+      <% vers.forEach(v => { const sc = (v.shirtColors || []).length ? v.shirtColors : palette.map(p => p[0]); %>
+        <div class="ps-ver-wrap">
         <div class="ps-ver">
           <input type="color" name="vhex_<%= v.key %>" value="<%= v.hex || '#888888' %>" aria-label="Swatch for <%= v.name %>">
-          <input name="vname_<%= v.key %>" value="<%= v.name %>" maxlength="30" aria-label="Text color name">
+          <input name="vname_<%= v.key %>" value="<%= v.name %>" maxlength="30" aria-label="Ink color name">
           <label class="ps-vdrop" data-version="<%= v.key %>" tabindex="0">
             <img src="<%= v.printFile || '' %>" alt="" <%= v.printFile ? '' : 'hidden' %>><span><%= v.printFile ? 'Replace file' : 'Drop its print file' %></span>
             <input type="file" accept="image/png,image/jpeg" hidden></label>
-          <button class="btn ghost" type="submit" form="ps-tc-form" name="remove" value="<%= v.key %>" style="padding:8px 12px" data-confirm="Remove <%= v.name %>? Its Printify products are deleted.">Remove</button>
+          <button class="btn ghost" type="submit" form="ps-tc-form" name="remove" value="<%= v.key %>" style="padding:8px 12px" data-confirm="Remove <%= v.name %> ink? Its Printify products are deleted.">Remove</button>
+        </div>
+        <% if (palette.length) { %>
+          <details class="ps-inkshirts"><summary>Shirt colors with <%= v.name %> ink: <b data-icount><%= sc.length %></b> of <%= palette.length %></summary>
+            <input type="hidden" name="vcolorsShown_<%= v.key %>" value="1">
+            <% palette.forEach(([c]) => { %><input type="hidden" name="vcolorsAll_<%= v.key %>" value="<%= c %>"><% }) %>
+            <div class="ps-vc" style="margin-top:8px"><% palette.forEach(([c, hx]) => { %><label><input type="checkbox" name="vcolors_<%= v.key %>" value="<%= c %>" <%= sc.includes(c) ? 'checked' : '' %>><i style="background:<%= hx %>"></i><%= c %></label><% }) %></div>
+          </details>
+        <% } %>
         </div>
       <% }) %>
-      <div class="ps-ver ps-ver-add">
-        <input type="color" name="hex" form="ps-tc-form" value="#e0a526" aria-label="Swatch for the new text color">
-        <input name="name" form="ps-tc-form" maxlength="30" placeholder="New text color, e.g. Pink" aria-label="New text color name">
-        <select name="designId" form="ps-tc-form" aria-label="Copy its file from Printify"><option value="">add its file after</option><% designs.forEach(d => { %><option value="<%= d.id %>">copy from: <%= d.title %> (<%= d.shop %>)</option><% }) %></select>
-        <button class="btn ghost" type="submit" form="ps-tc-form" style="padding:8px 12px">Add text color</button>
+      <div class="ps-ver ps-ink-add">
+        <input type="color" id="ink-hex" value="#ffffff" aria-label="New ink color">
+        <input id="ink-name" maxlength="30" placeholder="New ink, e.g. White" aria-label="New ink color name">
+        <span class="muted" style="font-size:12px">The site recolors the design for you (for one-color designs).</span>
+        <button class="btn ghost" type="button" id="ink-make" style="padding:8px 12px" <%= hasFile || vers.length ? '' : 'disabled' %>>Add ink color</button>
       </div>
-      <% if (!vers.length && (product.printFile || (product.printifyImage && product.printifyImage.id))) { %><p class="muted" style="margin:0;font-size:12px">Adding the first one keeps the current design as "Original", so nothing is lost.</p><% } %>
+      <span id="ink-msg" class="muted" role="status" style="font-size:13px"></span>
+      <details><summary style="cursor:pointer;font-size:14px">Add one from its own file instead (different artwork, or copied from Printify)</summary>
+        <div class="ps-ver ps-ver-add" style="margin-top:8px">
+          <input type="color" name="hex" form="ps-tc-form" value="#e0a526" aria-label="Swatch for the new ink">
+          <input name="name" form="ps-tc-form" maxlength="30" placeholder="New ink, e.g. Pink" aria-label="New ink name">
+          <select name="designId" form="ps-tc-form" aria-label="Copy its file from Printify"><option value="">add its file after</option><% designs.forEach(d => { %><option value="<%= d.id %>">copy from: <%= d.title %> (<%= d.shop %>)</option><% }) %></select>
+          <button class="btn ghost" type="submit" form="ps-tc-form" style="padding:8px 12px">Add</button>
+        </div></details>
     </div>
 
     <div class="card" style="display:grid;gap:12px">
@@ -328,6 +358,49 @@
       btn.disabled = false; $('pv-busy').hidden = true;
     });
     vers(); show();
+  })();
+
+  // "Add ink color": recolor the design in the browser (every inked pixel takes the new color, see-through stays
+  // see-through), then upload it as that ink's print file. The first time, the current file becomes the first ink.
+  (() => {
+    const btn = document.getElementById('ink-make'); if (!btn) return;
+    const msg = document.getElementById('ink-msg');
+    const base = location.pathname.replace(/\/styles$/, '');
+    const firstKey = <%- JSON.stringify((vers[0] || {}).key || '') %>;
+    const loadImg = src => new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error("Couldn't open the design file.")); i.src = src; });
+    const hex = (r, g, b) => '#' + [r, g, b].map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+    btn.addEventListener('click', async () => {
+      const name = document.getElementById('ink-name').value.trim(), ink = document.getElementById('ink-hex').value;
+      if (!name) { msg.textContent = 'Give the ink a name, like White.'; return; }
+      btn.disabled = true; msg.textContent = 'Opening the design…';
+      try {
+        const img = await loadImg(base + '/design-file?' + (firstKey ? 'version=' + encodeURIComponent(firstKey) + '&' : '') + 't=' + Date.now());
+        const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+        const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0);
+        const data = ctx.getImageData(0, 0, c.width, c.height), px = data.data;
+        // what color the ink is now (average of the inked pixels), so the current file gets a sensible name
+        let n = 0, R = 0, G = 0, B = 0;
+        for (let i = 0; i < px.length; i += 16) if (px[i + 3] > 128) { R += px[i]; G += px[i + 1]; B += px[i + 2]; n++; }
+        const curHex = n ? hex(R / n, G / n, B / n) : '#000000';
+        const L = n ? (0.2126 * R + 0.7152 * G + 0.0722 * B) / n / 255 : 0;
+        const curName = L < 0.2 ? 'Black' : L > 0.85 ? 'White' : 'Original';
+        msg.textContent = 'Making the ' + name + ' version…';
+        const r = await fetch(base + '/ink-colors', { method: 'POST', body: new URLSearchParams({ name, hex: ink, originalName: curName, originalHex: curHex }) });
+        const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Couldn\'t add the ink.');
+        const tr = parseInt(ink.slice(1, 3), 16), tg = parseInt(ink.slice(3, 5), 16), tb = parseInt(ink.slice(5, 7), 16);
+        for (let i = 0; i < px.length; i += 4) if (px[i + 3]) { px[i] = tr; px[i + 1] = tg; px[i + 2] = tb; }
+        ctx.putImageData(data, 0, 0);
+        const blob = await new Promise(ok => c.toBlob(ok, 'image/png'));
+        msg.textContent = 'Uploading…';
+        const fd = new FormData(); fd.append('file', new File([blob], name.toLowerCase().replace(/\W+/g, '-') + '.png', { type: 'image/png' }));
+        const u = await fetch(base + '/print-file?version=' + encodeURIComponent(j.key), { method: 'POST', body: fd });
+        const uj = await u.json(); if (!u.ok) throw new Error(uj.error || 'Upload failed.');
+        dirty = false; location.href = base + '/styles?saved=ink#text-colors';
+      } catch (e) { msg.textContent = e.message; btn.disabled = false; }
+    });
+    document.querySelectorAll('.ps-inkshirts').forEach(d => d.addEventListener('change', () => {
+      d.querySelector('[data-icount]').textContent = d.querySelectorAll('input[type=checkbox]:checked').length;
+    }));
   })();
 
   // each text color's own print file: drop or tap, uploaded right away

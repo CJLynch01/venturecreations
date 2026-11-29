@@ -1,7 +1,7 @@
 // lib/designs.js - sending a design to Printify, and copying designs that are already in Printify.
 import Blank from "../models/Blank.js";
 import Product from "../models/product.js";
-import { uploadDesign, syncStyle, otherStoreDesigns, uploadPreview } from "./printify.js";
+import { uploadDesign, syncStyle, otherStoreDesigns, uploadPreview, deleteProducts } from "./printify.js";
 
 const msg = e => e?.message || String(e);
 
@@ -30,7 +30,14 @@ export async function sendToPrintify(product, { onlyBlank = null } = {}) {
         let sv = st.versions.find(x => x.key === v.key);
         if (!sv) { st.versions.push({ key: v.key, products: [] }); sv = st.versions.at(-1); }
         try {
-          const r = await syncStyle({ ...common, imageId: v.printifyImage.id, existing: sv.products || [], textColor: v.name });
+          // this ink's own shirt colors (white ink on dark shirts...), within the design's colors for the style
+          const styleColors = (st.colors || []).length ? st.colors : blank.colors;
+          const inkColors = (v.shirtColors || []).length ? styleColors.filter(c => v.shirtColors.includes(c)) : styleColors;
+          if (!inkColors.length) {        // nothing to sell in this ink on this style: take its Printify products down
+            await deleteProducts(sv.products || []);
+            sv.products = []; sv.mockups = new Map(); sv.error = undefined; continue;
+          }
+          const r = await syncStyle({ ...common, colors: inkColors, imageId: v.printifyImage.id, existing: sv.products || [], textColor: v.name });
           sv.products = r.products; sv.mockups = r.mockups; sv.syncedAt = new Date(); sv.error = undefined;
         } catch (e) { sv.error = msg(e); }
       }

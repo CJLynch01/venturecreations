@@ -14,7 +14,7 @@ function cartJson(c) {
     count: c.count, subtotal: c.subtotal, discount: c.discount, off: c.off, afterDiscount: c.afterDiscount,
     shipping: c.shipping, toFreeShipping: c.toFreeShipping, nextTier: c.nextTier,
     lines: c.lines.map(l => ({
-      id: l.id, name: l.product.name, image: l.image || l.product.images?.[0] || "", style: [l.styleName, l.versionName && `Text: ${l.versionName}`].filter(Boolean).join(" · "), size: l.size, color: l.color,
+      id: l.id, name: l.product.name, image: l.image || l.product.images?.[0] || "", style: [l.styleName, l.versionName && `${l.versionName} ink`].filter(Boolean).join(" · "), size: l.size, color: l.color,
       custom: l.custom, quantity: l.quantity, each: l.each, total: l.total, productId: String(l.product._id),
     })),
   };

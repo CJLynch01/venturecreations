@@ -8,7 +8,7 @@ const router = express.Router();
 
 // What she needs to print, written into the Stripe line item so it shows on the order
 function lineName(l) {
-  const bits = [l.styleName, l.versionName && `Text: ${l.versionName}`, l.size, l.color].filter(Boolean);
+  const bits = [l.styleName, l.versionName && `${l.versionName} ink`, l.size, l.color].filter(Boolean);
   if (l.custom) {
     bits.push(`"${l.custom.mission}"`);
     if (l.custom.place) bits.push(`${missionStyleOf(l.product)?.placeTag || 'center'}: ${l.custom.place}`);

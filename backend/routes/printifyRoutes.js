@@ -20,7 +20,7 @@ import {
 } from "../lib/printify.js";
 
 const router = express.Router();
-router.use(["/printify", "/blanks", "/vinyl-shirts", "/products/:id/styles", "/products/:id/print-file", "/products/:id/text-colors", "/products/:id/design-from-printify", "/products/:id/preview", "/approvals"], ensureAdmin);
+router.use(["/printify", "/blanks", "/vinyl-shirts", "/products/:id/styles", "/products/:id/print-file", "/products/:id/text-colors", "/products/:id/design-from-printify", "/products/:id/preview", "/products/:id/design-file", "/products/:id/ink-colors", "/approvals"], ensureAdmin);
 
 const asList = v => (Array.isArray(v) ? v : v == null ? [] : [v]).map(String);
 const errText = e => e?.message || String(e);
@@ -286,6 +286,12 @@ router.post("/products/:id/styles", async (req, res) => {
   for (const v of product.versions || []) {
     const n = String(b[`vname_${v.key}`] || "").trim().slice(0, 30); if (n) v.name = n;
     if (/^#[0-9a-f]{6}$/i.test(b[`vhex_${v.key}`] || "")) v.hex = b[`vhex_${v.key}`];
+    // shirt colors this ink goes on (all of them ticked = no limit)
+    if (b[`vcolorsShown_${v.key}`] === "1") {
+      const offered = asList(b[`vcolorsAll_${v.key}`]);
+      const picked = asList(b[`vcolors_${v.key}`]).filter(c => offered.includes(c));
+      v.shirtColors = picked.length === offered.length ? [] : picked;
+    }
   }
   const vinyl = await vinylShirts();
   product.vinyl = { on: b.vinylOn === "1", colors: asList(b.vinylColors).filter(c => vinyl.colors.some(x => x.name === c)), color: String(b.vinylColor || "").trim().slice(0, 40) };
@@ -303,6 +309,55 @@ router.post("/products/:id/styles", async (req, res) => {
 });
 
 const slug = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "text";
+
+// The design file, served from this site so the admin page can recolor it in the browser (other sites' images can't be read back)
+router.get("/products/:id/design-file", async (req, res) => {
+  try {
+    const product = await Product.findById(req.params.id).lean();
+    const v = req.query.version ? (product?.versions || []).find(x => x.key === req.query.version) : null;
+    const url = (v || product || {}).printFile || (v || product || {}).printifyImage?.src;
+    if (!url || !/^https:\/\//.test(url)) return res.status(404).send("No design file.");
+    const r = await fetch(url, { signal: AbortSignal.timeout(30000) });
+    if (!r.ok) return res.status(502).send("Couldn't get the design file.");
+    res.set("Content-Type", r.headers.get("content-type") || "image/png").set("Cache-Control", "no-store");
+    res.send(Buffer.from(await r.arrayBuffer()));
+  } catch (e) { res.status(500).send(errText(e)); }
+});
+
+// Ink colors for one-color designs: makes the ink entry (with shirt colors that contrast with it); the page then
+// recolors the design file in the browser and uploads it to this ink. The design's current file becomes its first ink.
+const lum = hex => { const h = String(hex || "").replace("#", ""); if (h.length < 6) return 0.5;
+  const [r, g, b] = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+async function contrastColors(product, inkHex) {
+  const blanks = await Blank.find({ _id: { $in: (product.styles || []).map(s => s.blank) } }, { allColors: 1, colors: 1 }).lean();
+  const hex = new Map(); blanks.forEach(b => (b.allColors || []).forEach(c => { if (b.colors.includes(c.title) && c.hex) hex.set(c.title, c.hex); }));
+  const L = lum(inkHex);
+  return [...hex].filter(([, h]) => Math.abs(lum(h) - L) >= 0.4).map(([name]) => name);
+}
+router.post("/products/:id/ink-colors", async (req, res) => {
+  try {
+    const product = await Product.findById(req.params.id);
+    if (!product) throw new Error("That shirt isn't there anymore.");
+    const b = req.body || {};
+    const name = String(b.name || "").trim().slice(0, 30), hexIn = /^#[0-9a-f]{6}$/i.test(b.hex || "") ? b.hex : "";
+    if (!name || !hexIn) throw new Error("Give the ink a name and a color.");
+    if (!(product.styles || []).length) throw new Error("Tick a style and Save first, so the site knows which shirt colors to offer.");
+    let source = "";
+    if (!product.versions.length) {
+      if (!product.printFile && !product.printifyImage?.id) throw new Error("Add the design file first.");
+      // the file she has becomes the first ink (named from its color, which the page measured)
+      const oName = String(b.originalName || "Original").trim().slice(0, 30), oHex = /^#[0-9a-f]{6}$/i.test(b.originalHex || "") ? b.originalHex : "#888888";
+      product.versions.push({ key: slug(oName) || "original", name: oName, hex: oHex, printFile: product.printFile, printifyImage: product.printifyImage, shirtColors: await contrastColors(product, oHex) });
+      product.styles.forEach(st => { if ((st.products || []).length) st.versions = [{ key: product.versions[0].key, products: st.products, mockups: st.mockups, syncedAt: st.syncedAt }]; st.products = []; st.mockups = new Map(); });
+      product.markModified("styles");
+    }
+    source = product.versions[0].key;
+    let key = slug(name); while (product.versions.some(v => v.key === key)) key += "-2";
+    product.versions.push({ key, name, hex: hexIn, shirtColors: await contrastColors(product, hexIn) });
+    await product.save();
+    res.json({ key, source });
+  } catch (e) { res.status(400).json({ error: errText(e) }); }
+});
 
 // Text colors: add one (optionally straight from a Printify design), or remove one
 router.post("/products/:id/text-colors", async (req, res) => {

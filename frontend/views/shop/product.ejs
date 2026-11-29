@@ -29,7 +29,7 @@
           <% offer.forEach(s => { %><option value="<%= s.key %>"><%= s.name %> · from $<%= lowest(s).toFixed(2) %></option><% }) %>
         </select></div>
       <input type="hidden" name="version" id="versionIn" value="">
-      <div class="field" id="versionField" hidden><span class="lbl">Text color: <span id="verLabel"></span></span>
+      <div class="field" id="versionField" hidden><span class="lbl">Ink color: <span id="verLabel"></span></span>
         <div class="swatches" data-pick="version" id="versionBox"></div></div>
       <div class="field"><span class="lbl">Shirt color: <span id="colorName"></span></span>
         <div class="swatches" data-pick="color" id="swatchBox"></div></div>

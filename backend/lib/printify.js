@@ -275,7 +275,7 @@ export async function syncStyle({ product, blank, imageId, existing = [], prices
   for (let i = 0; i < groups.length; i++) {
     const g = groups[i];
     const body = {
-      title: `${product.name} - ${blank.name}${textColor ? ` - ${textColor} text` : ""}${groups.length > 1 ? ` (${i + 1})` : ""}`,
+      title: `${product.name} - ${blank.name}${textColor ? ` - ${textColor} ink` : ""}${groups.length > 1 ? ` (${i + 1})` : ""}`,
       description: product.description || product.name,
       blueprint_id: blank.blueprintId, print_provider_id: blank.providerId,
       variants: g.map(v => ({ id: v.id, price: priceOf(v.size), is_enabled: true })),

@@ -91,7 +91,7 @@ async function notifyShop(order) {
   const to = [shopAddress(), ...String(process.env.NOTIFY_EMAILS || "").split(",")].map(s => s.trim()).filter(Boolean);
   if (!to.length) return;
   const p = order.printify, label = orderLabel(order), link = `${siteBase()}/admin/approvals#o-${order._id}`;
-  const lines = p.lines.map(l => `${l.quantity} x ${l.name}${l.styleName ? ` (${l.styleName})` : ""}${l.versionName ? `, text ${l.versionName}` : ""}, ${l.color}, ${l.size}`);
+  const lines = p.lines.map(l => `${l.quantity} x ${l.name}${l.styleName ? ` (${l.styleName})` : ""}${l.versionName ? `, ${l.versionName} ink` : ""}, ${l.color}, ${l.size}`);
   const ok = p.state === "waiting";
   const text = [
     ok ? `Order ${label} is ready to send to Printify. Nothing is printed or charged until you approve it.` : `Order ${label} needs a look before it can go to Printify:`,
