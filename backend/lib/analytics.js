@@ -150,8 +150,8 @@ export async function socialStats(days, productNames = new Map(), pathFilter = n
   const [pages, events, shirts, orders] = await Promise.all([
     Visit.aggregate([{ $match: pageMatch }, { $group: { _id: "$ref", n: { $sum: 1 }, v: { $addToSet: "$visitor" } } }, { $project: { n: 1, v: { $size: "$v" } } }]),
     pathFilter ? [] : Visit.aggregate([{ $match: { ...base, kind: { $in: ["cart", "checkout"] } } }, { $group: { _id: { r: "$ref", k: "$kind" }, n: { $sum: 1 } } }]),
-    Visit.aggregate([{ $match: { ...pageMatch, path: pathFilter || /^\/shop\/[^/]+$/ } }, { $group: { _id: { p: "$path", r: "$ref" }, v: { $addToSet: "$visitor" } } }, { $project: { v: { $size: "$v" } } }]),
-    pathFilter ? [] : Order.find({ createdAt: { $gte: new Date(startDay + "T00:00:00-07:00") }, socialSource: { $in: SOCIAL } }, { socialSource: 1, total: 1, items: 1 }).lean(),
+    Visit.aggregate([{ $match: { ...pageMatch, path: pathFilter || /^\/shop\/[^/]+$/ } }, { $group: { _id: { p: "$path", r: "$ref" }, n: { $sum: 1 }, v: { $addToSet: "$visitor" } } }, { $project: { n: 1, v: { $size: "$v" } } }]),
+    Order.find({ createdAt: { $gte: new Date(startDay + "T00:00:00-07:00") }, socialSource: { $in: SOCIAL } }, { socialSource: 1, total: 1, items: 1 }).lean(),
   ]);
   const rows = SOCIAL.map(name => {
     const pg = pages.find(p => p._id === name);
@@ -161,10 +161,22 @@ export async function socialStats(days, productNames = new Map(), pathFilter = n
       orders: os.length, sales: os.reduce((a, o) => a + (o.total || 0), 0) };
   });
   const byShirt = new Map();
-  for (const s of shirts) {
-    const k = s._id.p, row = byShirt.get(k) || { path: k, name: productNames.get(k) || k.replace("/shop/", ""), visitors: 0, from: {} };
-    row.visitors += s.v; row.from[s._id.r] = (row.from[s._id.r] || 0) + s.v; byShirt.set(k, row);
+  const rowFor = k => byShirt.get(k) || byShirt.set(k, { path: k, name: productNames.get(k) || k.replace("/shop/", ""), visitors: 0, views: 0, orders: 0, shirts: 0, sales: 0, from: {} }).get(k);
+  const bump = (row, ref, field, n) => { row[field] += n; const f = (row.from[ref] ||= { visitors: 0, views: 0, orders: 0, sales: 0 }); f[field] = (f[field] || 0) + n; };
+  for (const s of shirts) { const row = rowFor(s._id.p); bump(row, s._id.r, "visitors", s.v); bump(row, s._id.r, "views", s.n); }
+  // Orders per shirt: an order line's name starts with the shirt's name ("Nativity — Bella Canvas 3001 · M · Black")
+  const byName = [...productNames.entries()].sort((a, b) => b[1].length - a[1].length);
+  for (const o of orders) {
+    const counted = new Set();
+    for (const it of o.items || []) {
+      const hit = byName.find(([, n]) => it.name === n || String(it.name || "").startsWith(n + " — "));
+      if (!hit || (pathFilter && hit[0] !== String(pathFilter))) continue;
+      const row = rowFor(hit[0]);
+      if (!counted.has(hit[0])) { bump(row, o.socialSource, "orders", 1); counted.add(hit[0]); }
+      row.shirts += it.quantity || 1;
+      bump(row, o.socialSource, "sales", (it.price || 0));
+    }
   }
   return { days, rows, total: rows.reduce((a, r) => ({ visitors: a.visitors + r.visitors, orders: a.orders + r.orders, sales: a.sales + r.sales }), { visitors: 0, orders: 0, sales: 0 }),
-    shirts: [...byShirt.values()].sort((a, b) => b.visitors - a.visitors).slice(0, 10) };
+    shirts: [...byShirt.values()].sort((a, b) => (b.sales - a.sales) || (b.orders - a.orders) || (b.visitors - a.visitors)).slice(0, 15) };
 }

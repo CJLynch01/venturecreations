@@ -54,8 +54,10 @@
   <% if (saved === 'posted') { %><p class="pf-ok" role="status">Marked as posted. It'll come back up when it's time to post it again.</p><% } %>
   <% if (season.seasonal) { %><p class="muted" style="margin:0"><%= season.now ? `It's ${season.name} season, so this shirt is on the to-post list.` : `A ${season.name} shirt: it comes up on the to-post list again a few weeks before ${season.name}.` %></p><% } %>
 
-  <% if (stats) { const got = stats.rows.filter(r => r.visitors); %>
-    <p class="muted" style="margin:0;font-size:14px"><b>Last 90 days:</b> <%= got.length ? got.map(r => `${r.visitors} visitor${r.visitors === 1 ? '' : 's'} from ${r.name}`).join(' · ') : 'no visitors from social to this shirt yet' %>. <a href="/admin/social#results">All results</a></p>
+  <% if (stats) { const me = stats.shirts[0]; const got = me ? Object.entries(me.from) : []; %>
+    <p class="muted" style="margin:0;font-size:14px"><b>From social, last 90 days:</b>
+      <%= me ? `${me.visitors} visitor${me.visitors === 1 ? '' : 's'}, ${me.views} view${me.views === 1 ? '' : 's'}, ${me.orders} order${me.orders === 1 ? '' : 's'}${me.sales ? ` ($${me.sales.toFixed(2)})` : ''}` : 'no visitors or orders from social for this shirt yet' %><% if (got.length) { %> · <%= got.map(([k, f]) => `${k} ${f.visitors || 0}${f.orders ? ` (${f.orders} order${f.orders === 1 ? '' : 's'})` : ''}`).join(', ') %><% } %>.
+      <a href="/admin/social#results">All results</a></p>
   <% } %>
 
   <form method="POST" action="/admin/products/<%= product._id %>/social" id="soForm" class="so">

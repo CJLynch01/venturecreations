@@ -45,8 +45,12 @@
       <tfoot><tr><th>All social</th><th><%= Object.values(postsIn).reduce((a, b) => a + b, 0) %></th><th><%= stats.total.visitors %></th><th></th><th></th><th><%= stats.total.orders %></th><th>$<%= stats.total.sales.toFixed(2) %></th></tr></tfoot>
     </table></div>
     <% if (stats.shirts.length) { %>
-      <h3 style="margin:6px 0 0;font-size:17px">Shirts people came to see</h3>
-      <ul class="sl-done"><% stats.shirts.forEach(s => { %><li><b><%= s.name %></b> · <%= s.visitors %> visitor<%= s.visitors === 1 ? '' : 's' %> <span class="muted">(<%= Object.entries(s.from).map(([k, n]) => k + ' ' + n).join(', ') %>)</span></li><% }) %></ul>
+      <h3 style="margin:6px 0 0;font-size:17px">Shirts from social</h3>
+      <div class="tablewrap"><table class="sl-table tabnum">
+        <thead><tr><th>Shirt</th><th>Visitors</th><th>Views</th><th>Orders</th><th>Shirts sold</th><th>Sales</th><th>From</th></tr></thead>
+        <tbody><% stats.shirts.forEach(s => { %><tr><td><b><%= s.name %></b></td><td><%= s.visitors %></td><td><%= s.views %></td><td><%= s.orders %></td><td><%= s.shirts %></td><td>$<%= s.sales.toFixed(2) %></td>
+          <td style="text-align:left;white-space:normal"><span class="muted"><%= Object.entries(s.from).map(([k, f]) => `${k}: ${f.visitors || 0} visitor${f.visitors === 1 ? '' : 's'}${f.orders ? `, ${f.orders} order${f.orders === 1 ? '' : 's'} ($${(f.sales || 0).toFixed(2)})` : ''}`).join(' · ') %></span></td></tr><% }) %></tbody>
+      </table></div>
     <% } else { %><p class="ad-empty">No visitors from social yet in this period. Once posts go up with the links from the Social pages, they show here.</p><% } %>
   </section>
 
