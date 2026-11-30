@@ -452,8 +452,13 @@ async function renderProductForm(res, product, error = "", extra = {}) {
     const st = (product.styles || []).find(s => String(s.blank) === String(b._id)) || null;
     const built = st ? builtOf(st, b) : { colors: [], sizes: [] };
     const hex = Object.fromEntries((b.allColors || []).map(c => [c.title, c.hex]));
-    const on = st && (st.colors || []).length ? st.colors : (b.colors || []);
-    const sizesOn = st && (st.sizes || []).length ? st.sizes : (b.sizes || []);
+    // Tick exactly what the shop sells now, so saving never widens a shirt: its own list (narrowed by any older
+    // shop-only list), else what's built in Printify, else (a style not built yet) all of the shirt's colors
+    const narrow = (list, shop) => (shop || []).length ? list.filter(x => shop.includes(x)) : list;
+    const on = !st ? (b.colors || [])
+      : narrow((st.colors || []).length ? st.colors : (built.colors.length ? built.colors : (b.colors || [])), st.shopColors);
+    const sizesOn = !st ? (b.sizes || [])
+      : narrow((st.sizes || []).length ? st.sizes : (built.sizes.length ? built.sizes : (b.sizes || [])), st.shopSizes);
     // price per size: this design's own, else the shirt's price + the size's extra, else the blank's; Printify's cost
     const own = (st && st.prices) || {}, bp = b.prices || {};
     const baseBlank = Math.min(...(b.sizes || []).map(z => bp[z]).filter(Boolean));
