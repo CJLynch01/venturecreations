@@ -4,7 +4,16 @@
   const fbUrl = 'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(url + '?utm_source=facebook&utm_medium=share');
 %>
 <article class="page gut"><div class="narrow article">
-  <a href="/blog" style="font-size:14px">← All posts</a>
+  <% const isAdmin = typeof user !== 'undefined' && user && user.role === 'Admin'; %>
+  <% if (isAdmin) { %>
+    <p style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0">
+      <a href="/admin/blog" style="font-size:14px">← Admin: all posts</a>
+      <a class="btn ghost" href="/admin/blog/edit/<%= post._id %>" style="padding:7px 12px;font-size:13px">Edit this post</a>
+      <a class="btn ghost" href="/admin/blog/<%= post._id %>/social" style="padding:7px 12px;font-size:13px">Share it</a>
+    </p>
+  <% } else { %>
+    <a href="/blog" style="font-size:14px">← All posts</a>
+  <% } %>
   <% if (post.draft) { %><p class="pf-error" style="margin-top:14px">Draft: only you can see this. It goes on the blog when you publish it.</p><% } %>
   <% if (post.topic) { %><div class="eyebrow" style="margin-top:22px"><%= post.topic %></div><% } %>
   <h1><%= post.title %></h1>
