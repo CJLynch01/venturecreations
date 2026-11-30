@@ -261,7 +261,7 @@ app.get("/groups", async (req, res) => {
 
 // Shipping and return policy (linked in the footer; Facebook, Google and Pinterest shops point to it)
 app.get(["/returns", "/shipping"], (req, res) => {
-  Object.assign(res.locals.seo, { description: "Venture Creations shipping and returns: $4.99 shipping, free over $100. Made-to-order shirts; damaged, misprinted or wrong items replaced or refunded within 30 days." });
+  Object.assign(res.locals.seo, { description: "Venture Creations shipping and returns: $4.99 shipping plus $2 per extra shirt, free over $100. Made-to-order shirts; damaged, misprinted or wrong items replaced or refunded within 30 days." });
   res.render("returns", { title: "Shipping & returns", page: "returns" });
 });
 

@@ -1,7 +1,7 @@
 import express from 'express';
 import stripe from '../config/stripe.js';
 import { getCart } from '../lib/cart.js';
-import { missionStyleOf } from '../config/shop.js';
+import { missionStyleOf, shippingFor, SHIPPING_DAYS } from '../config/shop.js';
 import { recordCheckout } from '../lib/printifyOrders.js';
 import { socialOf } from '../lib/analytics.js';
 
@@ -39,11 +39,16 @@ router.post('/create-checkout-session', async (req, res) => {
     }));
     const subtotalCents = lineItems.reduce((sum, li) => sum + li.price_data.unit_amount * li.quantity, 0);
 
-    const standardRate = process.env.STANDARD_SHIPPING_RATE;
-    const freeRate = process.env.STRIPE_SHIPPING_FREE || process.env.FREE_SHIPPING_RATE;
-    const shippingOptions = [];
-    if (subtotalCents >= 10000 && freeRate) shippingOptions.push({ shipping_rate: freeRate });
-    if (standardRate) shippingOptions.push({ shipping_rate: standardRate });
+    // Shipping is worked out for this order (same as the cart): free at $100+, else $4.99 + $2 per extra shirt
+    const shirts = cart.lines.reduce((a, l) => a + l.quantity, 0);
+    const shipCents = Math.round(shippingFor(shirts, subtotalCents / 100) * 100);
+    const shippingOptions = [{ shipping_rate_data: {
+      type: 'fixed_amount',
+      fixed_amount: { amount: shipCents, currency: 'usd' },
+      display_name: shipCents === 0 ? 'Free shipping (orders $100+)' : shirts > 1 ? `Standard shipping (${shirts} shirts)` : 'Standard shipping',
+      delivery_estimate: { minimum: { unit: 'business_day', value: SHIPPING_DAYS[0] }, maximum: { unit: 'business_day', value: SHIPPING_DAYS[1] } },
+      tax_behavior: 'exclusive',
+    } }];
 
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',

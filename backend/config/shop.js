@@ -66,7 +66,13 @@ export const INSTAGRAM_URL = "https://www.instagram.com/venturecreations.shop/";
 export const FACEBOOK_URL = "https://www.facebook.com/profile.php?id=61573874249602";
 
 export const FREE_SHIPPING_OVER = 100;   // dollars
-export const SHIPPING_FLAT = 4.99;       // shown in the cart; Stripe's shipping rate is what actually charges
+export const SHIPPING_FLAT = 4.99;       // the first shirt
+export const SHIPPING_EACH_EXTRA = 2.00; // each additional shirt (Printify charges about $2.09 per extra shirt)
+export const SHIPPING_DAYS = [5, 10];    // made to order + delivery, in business days (shown at checkout)
+// Shipping for an order: free at $100+ (after any group discount), else $4.99 + $2 for each extra shirt.
+// The cart shows it and checkout charges exactly this.
+export const shippingFor = (shirts, afterDiscount) =>
+  shirts <= 0 || afterDiscount >= FREE_SHIPPING_OVER ? 0 : Math.round((SHIPPING_FLAT + SHIPPING_EACH_EXTRA * (shirts - 1)) * 100) / 100;
 export const TAX_ESTIMATE = 0.0725;      // shown as an estimate only; Stripe calculates the real tax
 
 // Custom mission shirt: the state or country in the middle, four things the customer types in

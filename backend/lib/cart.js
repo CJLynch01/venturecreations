@@ -3,7 +3,7 @@
 import crypto from "crypto";
 import User from "../models/User.js";
 import Product from "../models/product.js";
-import { bulkDiscount, nextTier, FREE_SHIPPING_OVER, SHIPPING_FLAT, TAX_ESTIMATE } from "../config/shop.js";
+import { bulkDiscount, nextTier, FREE_SHIPPING_OVER, shippingFor, TAX_ESTIMATE } from "../config/shop.js";
 import { isSetUp, offerFor, loadContext, priceOf } from "./offers.js";
 
 const MAX_QTY = 500;
@@ -106,7 +106,7 @@ export async function getCart(req) {
   const off = bulkDiscount(count);
   const discount = Math.round(subtotal * off * 100) / 100;
   const afterDiscount = subtotal - discount;
-  const shipping = count === 0 || afterDiscount >= FREE_SHIPPING_OVER ? 0 : SHIPPING_FLAT;
+  const shipping = shippingFor(count, afterDiscount);
   const tax = afterDiscount * TAX_ESTIMATE;
   const next = nextTier(count);
   return {
