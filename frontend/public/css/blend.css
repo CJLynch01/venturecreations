@@ -714,3 +714,6 @@ footer.site .vc-join-row input{background:#fff}
 .post-grid{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
 .post-share{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:28px;padding-top:18px;border-top:1px solid var(--line)}
 .post-share .btn{padding:9px 14px;font-size:14px}
+
+/* Outside the U.S.: the "order on Etsy" line stands out */
+html.intl .intl-line{display:block;background:#fff6e0;color:var(--ink);padding:8px 10px;border-left:3px solid var(--mauve)}

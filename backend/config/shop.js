@@ -62,6 +62,19 @@ export const nextTier = totalShirts => [...BULK_TIERS].reverse().find(t => t.min
 
 // Her Etsy shop: linked from the home page and the footer
 export const ETSY_URL = "https://www.etsy.com/shop/VentureCreationShop";
+// Outside the U.S., orders go through Etsy (it ships worldwide and handles VAT): the shirt's own listing
+// (set on its Edit page, or matched below by its shop link), else the Etsy shop's front page.
+export const ETSY_LISTINGS = {
+  "this-is-my-p-day-shirt": 1806031616, "this-is-my-happy-place-lds-temple": 1579095450, "let-god-prevail": 1599707077,
+  "im-a-disciple-of-jesus-christ": 1612884163, "stand-as-a-witness": 1572697760, "adulting-aint-easy": 1343907848,
+  "dad-joke-loading": 1534746162, "weightlifting-skulls": 1534620772, "semi-colon-butterflies": 1535357890,
+  "i-called-in-sick-for-this": 1565034054, "skeleton-heart-hands": 1340538273, "even-witches-like-shoes": 4574806277,
+  "happy-halloween-wreath": 4574784672, "dadcula": 4569836909, "autumn-farm-pumpkin-patch": 4569759171,
+  "halloween-black-cat-pumpkins": 4569335313, "cats-dressed-as-ghosts": 4563400029, "the-witches-garden": 4560936175,
+  "moonlit-witch": 4563418211, "dia-de-los-muertos-sugar-skull": 4563390605, "mandala-sugar-skull": 4569332972,
+  "marigold-sugar-skull": 4569325729,
+};
+export const etsyFor = p => p?.etsyUrl || (ETSY_LISTINGS[p?.slug] ? `https://www.etsy.com/listing/${ETSY_LISTINGS[p.slug]}` : ETSY_URL);
 export const INSTAGRAM_URL = "https://www.instagram.com/venturecreations.shop/";
 export const FACEBOOK_URL = "https://www.facebook.com/profile.php?id=61573874249602";
 

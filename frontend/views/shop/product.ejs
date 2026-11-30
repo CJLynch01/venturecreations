@@ -83,6 +83,7 @@
       <span id="howLine"><b>Made to order</b> just for you.</span>
       <span>Free shipping over $<%= shop.FREE_SHIPPING_OVER %> · Satisfaction guarantee</span>
       <span>Ordering <%= [...shop.BULK_TIERS].reverse()[0].min %> or more? <a href="/groups">Group prices</a> drop automatically in the cart.</span>
+      <span class="intl-line">Sending it outside the U.S., like to a missionary serving overseas? <a href="<%= shop.etsyFor(product) %>" target="_blank" rel="noopener">Order it on our Etsy shop</a>, which ships worldwide.</span>
     </div>
   </form>
 </div></div>

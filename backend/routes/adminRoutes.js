@@ -362,6 +362,7 @@ function productFromForm(b) {
     seasonalCategory: SEASONS.includes(b.seasonalCategory) ? b.seasonalCategory : "None",
     tags: list(b.tags).map(t => t.toLowerCase().replace(/^#/, "")),
     description: String(b.description || "").trim().slice(0, 5000),
+    etsyUrl: /^https:\/\/(www\.)?etsy\.com\//.test(String(b.etsyUrl || "").trim()) ? String(b.etsyUrl).trim().slice(0, 500) : "",
   };
 }
 const formProblem = p => !p.name ? "Give the shirt a name."

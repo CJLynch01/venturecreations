@@ -123,6 +123,9 @@
       <div class="field"><label for="pf-season">Holiday</label>
         <select id="pf-season" name="seasonalCategory"><% seasons.forEach(s => { %><option value="<%= s %>" <%= product.seasonalCategory === s ? 'selected' : '' %>><%= s === 'None' ? 'Not a holiday shirt' : s %></option><% }) %></select>
         <small class="muted">Holiday shirts move to the front of the shop when that holiday is coming up.</small></div>
+      <div class="field"><label for="pf-etsy">Etsy listing link (optional)</label>
+        <input type="url" id="pf-etsy" name="etsyUrl" value="<%= product.etsyUrl || '' %>" placeholder="https://www.etsy.com/listing/…">
+        <small class="muted">Shoppers outside the U.S. are sent here to order. Left empty, they're sent to the matching Etsy listing if we know it, or the Etsy shop.</small></div>
       <div class="field"><label for="pf-tags">Search words (separate with commas)</label>
         <input type="text" id="pf-tags" name="tags" value="<%= (product.tags || []).join(', ') %>" placeholder="cats, halloween, gift for mom">
         <small class="muted">Add <b>personalize</b> to give the shirt a box where shoppers type their own text.</small></div>

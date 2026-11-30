@@ -10,6 +10,7 @@ const productSchema = new mongoose.Schema({
   images: [String],
   colorPhotos: { type: Map, of: String, default: {} },   // shirt color -> one of the photos above, shown when a customer picks that color
   description: { type: String, maxlength: 5000 },   // shown on the product page and to search engines
+  etsyUrl: { type: String, maxlength: 500 },         // this shirt's Etsy listing, for shoppers outside the U.S.
 
   seasonalCategory: {
     type: String,
