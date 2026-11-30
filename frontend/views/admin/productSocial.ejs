@@ -123,6 +123,7 @@
       <div class="so-row">
         <button type="button" class="btn" data-share>Share to the app</button>
         <button type="button" class="btn ghost" data-download>Download pictures</button>
+        <% if (['pinterest', 'tiktok', 'instagram'].includes(pl.key)) { %><button type="button" class="btn ghost" data-slideshow>Download slideshow video</button><% } %>
         <% if (videos.length) { %><button type="button" class="btn ghost" data-share-video>Share the video</button><button type="button" class="btn ghost" data-download-video>Download the video</button><% } %>
         <span class="so-count" data-msg aria-live="polite"></span>
       </div>

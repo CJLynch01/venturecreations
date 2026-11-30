@@ -93,6 +93,34 @@
     return c;
   }
 
+  // Records the pictures as a video: each one shows for 2.5 s with a soft fade into the next (MP4 when the browser can)
+  async function slideshow(frames, key, say) {
+    const w = frames[0].width, h = frames[0].height, hold = 2500, fade = 500, fps = 30;
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const x = c.getContext("2d");
+    const type = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"].find(t => MediaRecorder.isTypeSupported(t));
+    const rec = new MediaRecorder(c.captureStream(fps), { mimeType: type, videoBitsPerSecond: 6e6 });
+    const chunks = []; rec.ondataavailable = ev => ev.data.size && chunks.push(ev.data);
+    const done = new Promise(r => { rec.onstop = r; });
+    x.drawImage(frames[0], 0, 0); rec.start(250);
+    const total = frames.length * hold, t0 = performance.now();
+    await new Promise(finish => {
+      const tick = () => {
+        const t = performance.now() - t0;
+        if (t >= total) return finish();
+        const i = Math.floor(t / hold), into = t - i * hold;
+        x.globalAlpha = 1; x.drawImage(frames[i], 0, 0);
+        if (into > hold - fade && frames[i + 1]) { x.globalAlpha = (into - (hold - fade)) / fade; x.drawImage(frames[i + 1], 0, 0); x.globalAlpha = 1; }
+        say(`Making the video… ${Math.min(99, Math.round(t / total * 100))}%`);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    rec.stop(); await done;
+    const ext = type.startsWith("video/mp4") ? "mp4" : "webm";
+    return new File(chunks, `${data.slug}-${key}-slideshow.${ext}`, { type: type.split(";")[0] });
+  }
+
   const made = new Map();   // platform -> [canvas]
   async function render(sec) {
     const key = sec.dataset.platform, w = +sec.dataset.w, h = +sec.dataset.h, max = +sec.dataset.max;
@@ -136,6 +164,22 @@
         await new Promise(r => setTimeout(r, 350));
       }
       say(`${files.length} picture${files.length === 1 ? "" : "s"} downloaded.`);
+    }
+
+    // A slideshow video of the picked pictures (Pinterest's free stand-in for a carousel; also Reels/TikTok)
+    const slideBtn = e.target.closest("[data-slideshow]");
+    if (slideBtn) {
+      const frames = made.get(sec.dataset.platform) || [];
+      if (frames.length < 2) return say("Pick at least 2 pictures for a slideshow.");
+      if (!window.MediaRecorder) return say("This browser can't make videos. Try Chrome.");
+      slideBtn.disabled = true;
+      try {
+        const file = await slideshow(frames, sec.dataset.platform, say);
+        const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name;
+        document.body.append(a); a.click(); a.remove();
+        say(`Slideshow video downloaded (${file.name}). Upload it like a picture, with the same title, description and link.`);
+      } catch (err) { say("Couldn't make the video: " + err.message); }
+      slideBtn.disabled = false;
     }
 
     if (e.target.closest("[data-share]")) {
