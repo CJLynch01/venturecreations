@@ -5,6 +5,8 @@
 import crypto from "crypto";
 import Visit from "../models/Visit.js";
 import Order from "../models/Order.js";
+import Product from "../models/product.js";
+import Setting from "../models/Setting.js";
 
 const TZ = "America/Denver";
 const BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|facebookcatalog|facebot|meta-|headless|lighthouse|pingdom|uptime|curl|wget|python|axios|node-fetch|google|bing|yandex|baidu|semrush|ahrefs|petal|bytespider|meta-external|whatsapp|telegram|discord|slack|skype|linkedin|scanner|monitor/i;
@@ -52,7 +54,20 @@ const save = (req, fields) => {
 export function trackVisits(req, res, next) {
   if (req.method !== "POST" || skipVisitor(req)) return next();
   const kind = /^\/cart\/(add|custom|group)$/.test(req.path) ? "cart" : req.path === "/checkout/create-checkout-session" ? "checkout" : null;
-  if (kind) res.on("finish", () => { if (res.statusCode === 200) save(req, { kind, path: req.path, ref: socialOf(req) }); });
+  if (kind) res.on("finish", async () => {
+    if (res.statusCode !== 200) return;
+    const extra = {};
+    if (kind === "cart") {
+      try {
+        const b = req.body || {};
+        const p = /^[a-f0-9]{24}$/.test(String(b.productId || "")) ? await Product.findById(b.productId, { name: 1 }).lean() : null;
+        const bits = [b.size, b.color].filter(Boolean).map(String);
+        extra.item = `${p?.name || (req.path.endsWith("/group") ? "Group order" : "A shirt")}${bits.length ? " · " + bits.join(" · ") : ""} × ${Number(b.quantity) || 1}`.slice(0, 200);
+        const r = req.get("referer"); if (r) extra.from = new URL(r).pathname.slice(0, 200);
+      } catch {}
+    }
+    save(req, { kind, path: req.path, ref: socialOf(req), ...extra });
+  });
   next();
 }
 
@@ -77,6 +92,23 @@ export const SOCIAL = ["Pinterest", "Instagram", "Facebook", "TikTok", "Threads"
 export const socialOf = req => { const s = req.session?.social; return s && Date.now() - s.at < 30 * 864e5 ? s.ref : ""; };
 
 const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
+
+// The latest add-to-carts and checkouts, each with where that visitor came from that day (their first page view)
+export async function recentCarts(n = 15) {
+  const events = await Visit.find({ kind: { $in: ["cart", "checkout"] } }).sort({ at: -1 }).limit(n).lean();
+  return Promise.all(events.map(async e => {
+    const first = e.visitor ? await Visit.findOne({ kind: "page", day: e.day, visitor: e.visitor }).sort({ at: 1 }).lean() : null;
+    return { at: e.at, kind: e.kind, item: e.item || "", from: e.from || "", device: e.device || "", source: e.ref || first?.ref || "", landed: first?.path || "" };
+  }));
+}
+
+// One time: remove the Facebook catalog robot visits counted before they were filtered out (computer + Facebook, through Nov 29, 2026)
+export async function removeOldMetaVisitsOnce() {
+  if (await Setting.findOne({ key: "analytics.metaCleanup" }).lean()) return;
+  const r = await Visit.deleteMany({ kind: "page", ref: "Facebook", device: "Computer", day: { $lte: "2026-11-29" } });
+  await Setting.updateOne({ key: "analytics.metaCleanup" }, { $set: { value: { removed: r.deletedCount, at: new Date() } } }, { upsert: true });
+  console.log(`Analytics: removed ${r.deletedCount} old Facebook robot visits`);
+}
 
 // Everything the Analytics page shows, for the last `days` days (with the period before for comparison)
 export async function analyticsData(days, productNames) {

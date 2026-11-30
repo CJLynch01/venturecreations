@@ -12,6 +12,8 @@ const visitSchema = new mongoose.Schema({
   device: String,                               // Phone, Tablet or Computer
   visitor: String,
   q: String,                                    // what they searched for, on search pages
+  item: String,                                 // add to cart: "P-Day Shirt · M · Black × 1"
+  from: String,                                 // add to cart: the page they were on
 });
 visitSchema.index({ day: 1, kind: 1 });
 visitSchema.index({ at: 1 }, { expireAfterSeconds: 400 * 864e2 });   // keep about 13 months

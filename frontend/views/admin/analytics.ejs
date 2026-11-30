@@ -85,6 +85,23 @@
       </section>
 
       <section class="ad-card">
+        <div class="ad-card-head"><h2>Recent carts and checkouts</h2><span class="muted">newest first</span></div>
+        <% if (!carts.length) { %><p class="ad-empty">No one has added a shirt to their cart yet. Each one shows here: what, when, and where they came from.</p>
+        <% } else { const pageName = p => !p ? '' : (names.get(p) || (p.startsWith('/blog/') ? 'Blog: ' + p.slice(6).replace(/-/g, ' ') : p === '/' ? 'Home page' : p)); %>
+        <div class="tablewrap"><table class="tabnum an-carts">
+          <tr><th>When</th><th>What</th><th>Came from</th><th>Device</th></tr>
+          <% carts.forEach(c => { %><tr>
+            <td><%= new Date(c.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Denver' }) %></td>
+            <td><%= c.kind === 'checkout' ? 'Went to checkout' : (c.item || 'Added a shirt (details not saved for older ones)') %><% if (c.from) { %><br><span class="muted" style="font-size:12px">on <%= pageName(c.from) %></span><% } %></td>
+            <td><%= c.source || 'Unknown' %><% if (c.landed) { %><br><span class="muted" style="font-size:12px">first page: <%= pageName(c.landed) %></span><% } %></td>
+            <td><%= c.device %></td>
+          </tr><% }) %>
+        </table></div>
+        <p class="muted" style="font-size:13px;margin:6px 0 0">A cart that never reaches checkout has no email, so it can't get a reminder. Checkouts that are left unfinished get one reminder email if they ticked the email box.</p>
+        <% } %>
+      </section>
+
+      <section class="ad-card">
         <div class="ad-card-head"><h2>Shirts people looked at</h2><span class="muted">visitors · views</span></div>
         <% if (!a.shirts.length) { %><p class="ad-empty">Shows up once people start opening shirts.</p>
         <% } else { const m = listMax(a.shirts); %><ul class="an-list">

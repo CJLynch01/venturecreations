@@ -22,7 +22,7 @@ import * as SHOP from "./config/shop.js";
 import { cartCount, clearCart, addItem } from "./lib/cart.js";
 import { seasonMiddleware, seasonFirst } from "./config/seasons.js";
 import { trackingFor, CARRIERS } from "./lib/tracking.js";
-import { trackVisits, recordView } from "./lib/analytics.js";
+import { trackVisits, recordView, removeOldMetaVisitsOnce } from "./lib/analytics.js";
 import Order from "./models/Order.js";
 import { invoiceData, keyMatches } from "./lib/invoice.js";
 import { nextOrderNumber } from "./lib/orders.js";
@@ -439,6 +439,7 @@ mongoose
   .then(() => {
     console.log("MongoDB Connected");
     numberOldOrders().catch(err => console.error("Order numbering failed:", err.message));
+    removeOldMetaVisitsOnce().catch(err => console.error("Analytics cleanup failed:", err.message));
     app.listen(PORT, () => {
       console.log(`Server running on http://localhost:${PORT}${TEST_SITE ? " (test site)" : ""}`);
     });
