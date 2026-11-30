@@ -71,13 +71,26 @@
   // A wide picture (like a blog cover) on a tall platform: instead of cropping it, put the whole picture at the
   // top and fill the rest with the next picked pictures, with the site name at the bottom.
   const isWideForTall = (img, w, h) => h > w * 1.15 && img.width / img.height > 1.15;
-  function poster(img, others, w, h) {
+  function poster(img, others, w, h, label) {
     const c = document.createElement("canvas"); c.width = w; c.height = h;
     const x = c.getContext("2d"), m = Math.round(w * 0.04), foot = Math.round(h * 0.07);
     x.fillStyle = "#f4f5f8"; x.fillRect(0, 0, w, h);
+    // The title on top (wrapped to up to 3 lines), when "title on the Pinterest cover" is ticked
+    let y = m;
+    if (label) {
+      let size = Math.round(w * 0.075), lines;
+      const wrap = () => { x.font = `400 ${size}px Georgia, serif`; const out = []; let line = "";
+        for (const word of label.split(/\s+/)) { const t = line ? line + " " + word : word; if (x.measureText(t).width > w - 2 * m && line) { out.push(line); line = word; } else line = t; }
+        out.push(line); return out; };
+      while ((lines = wrap()).length > 3 && size > 28) size -= 4;
+      x.fillStyle = "#1c2233"; x.textAlign = "center"; x.textBaseline = "top";
+      y = m * 1.5;
+      for (const l of lines) { x.fillText(l, w / 2, y); y += size * 1.18; }
+      y += m * 0.6;
+    }
     const iw = w - 2 * m, ih = Math.round(iw * img.height / img.width);
-    x.drawImage(img, m, m, iw, ih);
-    const top = m * 2 + ih, room = h - top - foot - m, tiles = others.slice(0, 2);
+    x.drawImage(img, m, y, iw, ih);
+    const top = y + ih + m, room = h - top - foot - m, tiles = others.slice(0, 2);
     const coverIn = (im, bx, by, bw, bh) => {
       const s = Math.max(bw / im.width, bh / im.height);
       x.save(); x.beginPath(); x.rect(bx, by, bw, bh); x.clip();
@@ -134,7 +147,7 @@
       try {
         if (img instanceof Error) throw img;
         const c = isWideForTall(img, w, h)
-          ? poster(img, imgs.slice(i + 1).filter(m => !(m instanceof Error)), w, h)
+          ? poster(img, imgs.slice(i + 1).filter(m => !(m instanceof Error)), w, h, key === "pinterest" && i === 0 && nameOnPin() ? data.name : "")
           : draw(img, w, h, fit(), key === "pinterest" && i === 0 && nameOnPin() ? data.name : "");
         canvases.push(c);
         const view = document.createElement("img");

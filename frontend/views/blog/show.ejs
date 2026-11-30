@@ -21,7 +21,7 @@
   <% if (post.coverImageUrl) { %><img src="<%= post.coverImageUrl %>" alt="" style="margin-bottom:24px"><% } %>
   <% if (post.shortDescription) { %><p style="font-size:20px;color:var(--muted)"><%= post.shortDescription %></p><% } %>
   <div class="post-body">
-    <% blocks.forEach(b => { %><% if (b.shirt) { %><div class="post-shirt"><%- include('../partials/v2/card', { p: b.shirt }) %></div><% } else { %><%- b.html %><% } %><% }) %>
+    <% blocks.forEach(b => { %><% if (b.shirts) { %><div class="post-shirts <%= b.shirts.length === 1 ? 'one' : '' %>"><% b.shirts.forEach(p => { %><div class="post-shirt"><%- include('../partials/v2/card', { p }) %></div><% }) %></div><% } else { %><%- b.html %><% } %><% }) %>
   </div>
   <% if (more.length) { %>
     <h2 style="margin-top:36px">Shirts in this post</h2>

@@ -709,7 +709,9 @@ footer.site .vc-join-row input{background:#fff}
 .post-body h3{font-size:22px;margin:26px 0 8px}
 .post-body p{margin:0 0 16px}
 .post-body ul{margin:0 0 18px;padding-left:22px;display:grid;gap:6px}
-.post-shirt{max-width:300px;margin:8px 0 24px}
+.post-shirts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:8px 0 26px}
+.post-shirts.one{grid-template-columns:minmax(0,260px)}
+@media (max-width:560px){.post-shirts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .post-shirt .prod h3{font-size:18px;margin:8px 0 2px}
 .post-grid{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
 .post-share{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:28px;padding-top:18px;border-top:1px solid var(--line)}

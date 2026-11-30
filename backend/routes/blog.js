@@ -230,7 +230,15 @@ router.get("/blog/:slug", async (req, res) => {
     const post = await BlogPost.findOne({ slug: req.params.slug }).lean();
     if (!post || (post.draft && !isAdmin(req))) return res.status(404).render("404");
     const { bySlug, picked, inline } = await shirtsFor(post);
-    const blocks = formatPost(post.content).map(b => b.shirt ? { shirt: bySlug.get(b.shirt) } : b).filter(b => b.html || b.shirt);
+    // Shirts written next to each other in the post show as one row of cards
+    const blocks = [];
+    for (const b of formatPost(post.content)) {
+      if (b.shirt) {
+        const p = bySlug.get(b.shirt); if (!p) continue;
+        const last = blocks[blocks.length - 1];
+        if (last?.shirts) last.shirts.push(p); else blocks.push({ shirts: [p] });
+      } else blocks.push(b);
+    }
     const shown = new Set(inline.map(p => String(p._id)));
     const more = picked.filter(p => !shown.has(String(p._id)));
     const url = `${httpsBase(req)}/blog/${post.slug}`;
