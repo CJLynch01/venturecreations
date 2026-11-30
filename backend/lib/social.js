@@ -48,6 +48,22 @@ export function captionsFor(p, { url, price, from }) {
   };
 }
 
+// Ready-to-post text for a blog post. url = the post's page
+export function captionsForPost(post, { url }) {
+  const title = oneLine(post.title), summary = clip(oneLine(post.shortDescription || post.summary || ""), 240);
+  const tagged = key => `${url}${url.includes("?") ? "&" : "?"}utm_source=${key}&utm_medium=social&utm_campaign=${encodeURIComponent("blog-" + (post.slug || "post"))}`;
+  const t = [...new Set([...(post.hashtags || []).map(hashWord), "venturecreations", "smallbusiness"].filter(w => w && w.length > 2))].slice(0, 12).map(w => "#" + w);
+  const lead = summary || title;
+  return {
+    pinterest: { title: clip(title, 100), text: clip(`${lead} Read the whole post on our blog. ${t.slice(0, 5).join(" ")}`, 500), link: tagged("pinterest") },
+    instagram: { text: `${title} ✨\n\n${lead}\n\nThe whole post is on our blog: link in bio!\n\n${t.join(" ")}` },
+    facebook: { text: `${title}\n\n${lead}\n\nRead it here: ${tagged("facebook")}`, link: tagged("facebook") },
+    tiktok: { text: `${title} ✨ ${clip(lead, 140)} Full post: link in bio! ${t.slice(0, 6).join(" ")}` },
+    threads: { text: clip(`${title}: ${clip(lead, 220)} ${tagged("threads")}`, 500), link: tagged("threads") },
+    x: { text: `${clip(title, 150)} ${t.slice(0, 2).join(" ")} ${tagged("x")}`, link: tagged("x") },
+  };
+}
+
 // The seasons a shirt belongs to (Halloween, Christmas...); none = post it any time of year
 export const seasonsOf = p => SEASONS.filter(s => s.match(p));
 export function inSeason(p, now = new Date()) {

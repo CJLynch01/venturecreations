@@ -54,6 +54,21 @@
     <% } else { %><p class="ad-empty">No visitors from social yet in this period. Once posts go up with the links from the Social pages, they show here.</p><% } %>
   </section>
 
+  <% if (postList.length) { %>
+  <section class="ad-card">
+    <div class="ad-card-head"><h2>Blog posts to share</h2><span class="muted">Each one links to the post, and the post links to the shirts</span></div>
+    <ul class="sl-list">
+      <% postList.forEach(x => { %>
+        <li class="sl-item">
+          <% if (x.post.coverImageUrl) { %><img src="<%= x.post.coverImageUrl %>" alt="" loading="lazy"><% } else { %><span></span><% } %>
+          <div><b><%= x.post.title %></b><span class="muted" style="font-size:13px"><%= x.due.map(s => s.name + (s.last ? ' (again)' : '')).join(' · ') %></span></div>
+          <a class="btn" href="/admin/blog/<%= x.post._id %>/social#<%= x.due[0].key %>">Share it</a>
+        </li>
+      <% }) %>
+    </ul>
+  </section>
+  <% } %>
+
   <section class="ad-card">
     <div class="ad-card-head"><h2><%= list.length %> to post</h2><span class="muted">never-posted and in-season shirts first</span></div>
     <% if (!list.length) { %><p class="ad-empty">All caught up. Nothing is due right now.</p><% } %>

@@ -4,6 +4,7 @@ import express from "express";
 import { ensureAdmin } from "../middleware/auth.js";
 import Product from "../models/product.js";
 import Setting from "../models/Setting.js";
+import BlogPost from "../models/BlogPost.js";
 import { PLATFORMS, PLATFORM } from "../config/social.js";
 import { captionsFor, statusFor, toPostList, savedCaption, inSeason } from "../lib/social.js";
 import { isSetUp, offerFor, loadContext, fromPrice } from "../lib/offers.js";
@@ -170,7 +171,10 @@ router.get("/social", async (req, res) => {
     const posted = products.flatMap(p => (p.social?.log || []).map(l => ({ product: p, ...l })))
       .sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 15);
     const feedUrl = siteUrl(req).replace(/^http:\/\/(?!localhost|10\.|192\.)/, "https://") + "/feeds/products.xml";
-    res.render("admin/social", { title: "To post", list, posted, platforms: PLATFORMS, enabled, feedUrl, stats, postsIn, saved: req.query.saved || "" });
+    // Published blog posts due to share (never shared on a platform, or time to share again)
+    const posts = await BlogPost.find({ draft: { $ne: true } }, { title: 1, slug: 1, coverImageUrl: 1, social: 1, createdAt: 1 }).sort({ createdAt: -1 }).lean();
+    const postList = posts.map(p => ({ post: p, due: statusFor({ social: p.social, name: "", tags: [] }, enabled).filter(s => s.due) })).filter(x => x.due.length);
+    res.render("admin/social", { title: "To post", list, posted, postList, platforms: PLATFORMS, enabled, feedUrl, stats, postsIn, saved: req.query.saved || "" });
   } catch (e) { console.error("Social list:", e); res.status(500).send("Couldn't load the list."); }
 });
 router.post("/social/platforms", async (req, res) => {

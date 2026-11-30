@@ -703,3 +703,14 @@ footer.site .vc-join-row input{background:#fff}
 .vc-pop .muted{margin:0;font-size:14px}
 .vc-pop .x{position:absolute;top:6px;right:8px;border:0;background:none;font-size:26px;line-height:1;cursor:pointer;color:var(--muted);padding:4px 8px}
 @media (max-width:560px){.vc-pop{right:16px;left:16px;bottom:16px;width:auto}}
+
+/* blog post body: headings, lists, shirts inside the post, share row */
+.post-body h2{font-size:clamp(26px,3.4vw,34px);line-height:1.15;margin:34px 0 10px}
+.post-body h3{font-size:22px;margin:26px 0 8px}
+.post-body p{margin:0 0 16px}
+.post-body ul{margin:0 0 18px;padding-left:22px;display:grid;gap:6px}
+.post-shirt{max-width:300px;margin:8px 0 24px}
+.post-shirt .prod h3{font-size:18px;margin:8px 0 2px}
+.post-grid{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+.post-share{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:28px;padding-top:18px;border-top:1px solid var(--line)}
+.post-share .btn{padding:9px 14px;font-size:14px}

@@ -4,7 +4,7 @@
   <div class="ad-head">
     <div><a href="/admin/blog" style="font-size:14px">← All posts</a>
       <h1><%= isEdit ? 'Edit' : 'Write' %> <em><%= isEdit ? 'the post' : 'a post' %></em></h1></div>
-    <% if (isEdit && post.slug) { %><a class="btn ghost" href="/blog/<%= post.slug %>" target="_blank" rel="noopener">See the post</a><% } %>
+    <% if (isEdit && post.slug) { %><div class="buyrow"><a class="btn" href="/admin/blog/<%= post._id %>/social">Share it</a><a class="btn ghost" href="/blog/<%= post.slug %>" target="_blank" rel="noopener"><%= post.draft ? 'Preview' : 'See the post' %></a></div><% } %>
   </div>
 
   <% if (error) { %><p class="pf-error" role="alert"><%= error %></p><% } %>
@@ -20,7 +20,15 @@
         <input type="text" id="bp-desc" name="description" value="<%= post.shortDescription || '' %>" maxlength="160" placeholder="One sentence. Shows under the title and in Google.">
         <small class="muted"><span data-count="bp-desc"><%= (post.shortDescription || '').length %></span>/160</small></div>
       <div class="field"><label for="bp-content">The post</label>
-        <textarea id="bp-content" name="content" rows="16" required placeholder="Write it like you'd talk to a friend. A blank line starts a new paragraph."><%= post.content || '' %></textarea></div>
+        <textarea id="bp-content" name="content" rows="22" required placeholder="Write it like you'd talk to a friend. A blank line starts a new paragraph."><%= post.content || '' %></textarea>
+        <details class="bp-help"><summary>Headings, lists, links and shirts</summary>
+          <ul>
+            <li><code>## Mail it by December 10</code> on its own line makes a heading. <code>###</code> makes a smaller one.</li>
+            <li><code>- Warm socks</code> lines make a list.</li>
+            <li><code>**words**</code> makes them bold.</li>
+            <li><code>[our Christmas shirts](/shop?c=christmas)</code> makes a link.</li>
+            <li><code>[[this-is-my-p-day-shirt]]</code> on its own line puts that shirt in the post, with its picture and price. Or find the shirt below and tap "Put in post".</li>
+          </ul></details></div>
     </section>
 
     <section class="ad-card">
@@ -37,13 +45,26 @@
       </div>
     </section>
 
+    <section class="ad-card">
+      <div class="ad-card-head"><h2>Shirts in this post</h2><span class="muted">Ticked shirts show at the end of the post. "Put in post" adds one where your cursor is.</span></div>
+      <input type="search" class="bp-find" placeholder="Find a shirt" aria-label="Find a shirt">
+      <div class="bp-shirts">
+        <% const on = (post.products || []).map(String); shirts.forEach(s => { %>
+          <label class="bp-shirt" data-name="<%= s.name.toLowerCase() %>"><input type="checkbox" name="products" value="<%= s.id %>" <%= on.includes(s.id) ? 'checked' : '' %>>
+            <img src="<%= s.img %>" alt="" loading="lazy"><span><%= s.name %></span>
+            <button type="button" class="bp-put" data-slug="<%= s.slug %>">Put in post</button></label>
+        <% }) %>
+      </div>
+    </section>
+
     <section class="ad-card form">
       <div class="field"><label for="bp-tags">Hashtags (separate with commas)</label>
         <input type="text" id="bp-tags" name="hashtags" value="<%= (post.hashtags || []).join(', ') %>" placeholder="missionary, faith, gifts"></div>
     </section>
 
     <div class="pf-bar">
-      <button class="btn" type="submit"><%= isEdit ? 'Save changes' : 'Publish' %></button>
+      <button class="btn" type="submit" name="action" value="publish"><%= isEdit && !post.draft ? 'Save changes' : 'Publish' %></button>
+      <button class="btn ghost" type="submit" name="action" value="draft"><%= isEdit && !post.draft ? 'Take it off the blog (draft)' : 'Save as draft' %></button>
       <a class="btn ghost" href="/admin/blog">Cancel</a>
     </div>
   </form>
@@ -54,6 +75,29 @@
         <button class="btn ghost" type="submit">Yes, delete it</button></form></details>
   <% } %>
 </div></section>
+<style>
+  .bp-help{font-size:14px;margin-top:6px}.bp-help ul{margin:6px 0 0;padding-left:20px;display:grid;gap:4px}
+  .bp-help code{background:var(--line);padding:1px 5px;font-size:13px}
+  .bp-find{width:100%;padding:9px 12px;border:1px solid var(--line);font:inherit;background:var(--card);color:var(--ink);box-sizing:border-box}
+  .bp-shirts{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;max-height:420px;overflow:auto;margin-top:10px}
+  .bp-shirt{display:grid;grid-template-columns:auto 40px 1fr auto;gap:8px;align-items:center;border:1px solid var(--line);padding:6px 8px;font-size:14px;cursor:pointer;background:var(--card)}
+  .bp-shirt img{width:40px;height:50px;object-fit:cover;background:var(--photo)}
+  .bp-shirt:has(input:checked){border-color:var(--ink)}
+  .bp-put{font:inherit;font-size:12px;padding:4px 7px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+</style>
+<script>
+  // Find a shirt; "Put in post" drops [[shirt-link]] on its own line where the cursor is, and ticks the shirt
+  const find = document.querySelector('.bp-find'), box = document.getElementById('bp-content');
+  find?.addEventListener('input', () => { const q = find.value.trim().toLowerCase(); document.querySelectorAll('.bp-shirt').forEach(l => { l.hidden = Boolean(q) && !l.dataset.name.includes(q); }); });
+  document.querySelectorAll('.bp-put').forEach(b => b.addEventListener('click', e => {
+    e.preventDefault();
+    const at = box.selectionStart ?? box.value.length, before = box.value.slice(0, at), after = box.value.slice(at);
+    const lead = !before ? '' : before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
+    const ins = lead + '[[' + b.dataset.slug + ']]\n\n';
+    box.value = before + ins + after.replace(/^\n+/, ''); box.focus(); box.selectionStart = box.selectionEnd = (before + ins).length;
+    b.closest('label').querySelector('input').checked = true; b.textContent = 'Added';
+  }));
+</script>
 <script>document.querySelectorAll('[data-count]').forEach(s => { const i = document.getElementById(s.dataset.count); i.addEventListener('input', () => { s.textContent = i.value.length; }); });</script>
 <script src="/scripts/admin-photos.js" defer></script>
 <%- include('../partials/v2/foot') %>

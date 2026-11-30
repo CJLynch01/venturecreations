@@ -4,16 +4,20 @@
     <div><a href="/admin" style="font-size:14px">← Dashboard</a><h1>Blog <span class="muted tabnum" style="font-size:.5em"><%= posts.length %></span></h1></div>
     <div class="buyrow"><a class="btn" href="/admin/blog/new">Write a post</a><a class="btn ghost" href="/blog">See the blog</a></div>
   </div>
-  <% if (saved) { %><p class="pf-ok" role="status">Post <%= { added: 'published', updated: 'saved', removed: 'deleted' }[saved] || 'saved' %>.</p><% } %>
+  <% if (saved) { %><p class="pf-ok" role="status">Post <%= { added: 'published. Next: tap Share it to post it everywhere', updated: 'saved', removed: 'deleted', draft: 'saved as a draft. It is not on the blog yet' }[saved] || 'saved' %>.</p><% } %>
   <% if (!posts.length) { %><p class="ad-empty card">No posts yet. Write the first one.</p><% } %>
   <div class="bl-list">
     <% posts.forEach(post => { %>
-      <a class="bl-item" href="/admin/blog/edit/<%= post._id %>">
-        <span class="bl-ph"><% if (post.coverImageUrl) { %><img src="<%= post.coverImageUrl %>" alt="" loading="lazy"><% } %></span>
-        <span><b><%= post.title %></b>
-          <span class="muted"><%= post.topic ? post.topic + ' · ' : '' %><%= post.createdAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) %></span></span>
-      </a>
+      <div class="bl-row">
+        <a class="bl-item" href="/admin/blog/edit/<%= post._id %>">
+          <span class="bl-ph"><% if (post.coverImageUrl) { %><img src="<%= post.coverImageUrl %>" alt="" loading="lazy"><% } %></span>
+          <span><b><%= post.title %></b>
+            <span class="muted"><%= post.draft ? 'Draft · ' : '' %><%= post.topic ? post.topic + ' · ' : '' %><%= new Date(post.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) %><%= !post.draft && post.toShare ? ` · not shared on ${post.toShare} platform${post.toShare === 1 ? '' : 's'} yet` : '' %></span></span>
+        </a>
+        <a class="btn <%= !post.draft && post.toShare ? '' : 'ghost' %>" href="/admin/blog/<%= post._id %>/social">Share it</a>
+      </div>
     <% }) %>
   </div>
 </div></section>
+<style>.bl-row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}.bl-row .btn{padding:9px 14px;font-size:14px}</style>
 <%- include('../partials/v2/foot') %>

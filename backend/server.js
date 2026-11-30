@@ -39,6 +39,7 @@ import authRoutes from "./routes/authRoutes.js";
 import customerRoutes from "./routes/customerRoutes.js";
 import checkoutRoutes from "./routes/checkout.js";
 import blogRoutes from "./routes/blog.js";
+import { allProducts } from "./lib/catalog.js";
 import contactFormRoutes from "./routes/contactForm.js";
 import webhookRoutes from "./routes/webhook.js";
 import { isSetUp, offerFor, loadContext, fromPrice } from "./lib/offers.js";
@@ -148,23 +149,6 @@ app.use("/checkout", checkoutLimiter, checkoutRoutes);
 app.use("/", blogRoutes)
 app.use("/contact", contactFormRoutes)
 
-// Products with their collections attached
-async function allProducts() {
-  const products = withSlugs(await Product.find().sort({ createdAt: -1 }));
-  // Set-up shirts (printed styles / vinyl): attach what's for sale and the lowest price for cards and search engines
-  const ready = products.filter(isSetUp);
-  const ctx = ready.length ? await loadContext(ready) : null;
-  return products.map(p => {
-    const offer = ctx && isSetUp(p) ? offerFor(p, ctx) : [];
-    const low = fromPrice(offer);
-    return Object.assign(p, {
-      collections: SHOP.collectionsFor(p), offer, displayPrice: low ?? p.price,
-      priceFrom: offer.some(s => s.sizes.some(x => x.price / 100 !== low)),
-      offerColors: offer.length ? [...new Set(offer.flatMap(s => s.colors.map(c => c.name)))] : null,
-      offerHex: Object.fromEntries(offer.flatMap(s => s.colors.map(c => [c.name, c.hex]))),
-    });
-  });
-}
 const missionProduct = products => products.find(p => SHOP.MISSION_MATCH.test(`${p.category} ${p.name}`));
 
 // Public Pages
@@ -360,7 +344,7 @@ app.get('/cancel', (req, res) => res.redirect('/cart'));
 app.get("/sitemap.xml", async (req, res) => {
   const site = siteUrl(req);
   const products = await allProducts();
-  const posts = await BlogPost.find({}, { slug: 1, updatedAt: 1, createdAt: 1 }).catch(() => []);
+  const posts = await BlogPost.find({ draft: { $ne: true } }, { slug: 1, updatedAt: 1, createdAt: 1 }).catch(() => []);
   const day = d => new Date(d || Date.now()).toISOString().slice(0, 10);
   const urls = [
     { loc: "/", pri: "1.0" }, { loc: "/shop", pri: "0.9" }, { loc: "/custom", pri: "0.9" }, { loc: "/groups", pri: "0.7" },

@@ -1,13 +1,35 @@
 <%- include('../partials/v2/head', { title: post.title }) %>
+<%
+  const pinUrl = 'https://www.pinterest.com/pin/create/button/?url=' + encodeURIComponent(url + '?utm_source=pinterest&utm_medium=share') + (image ? '&media=' + encodeURIComponent(image) : '') + '&description=' + encodeURIComponent(post.title);
+  const fbUrl = 'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(url + '?utm_source=facebook&utm_medium=share');
+%>
 <article class="page gut"><div class="narrow article">
   <a href="/blog" style="font-size:14px">← All posts</a>
+  <% if (post.draft) { %><p class="pf-error" style="margin-top:14px">Draft: only you can see this. It goes on the blog when you publish it.</p><% } %>
   <% if (post.topic) { %><div class="eyebrow" style="margin-top:22px"><%= post.topic %></div><% } %>
   <h1><%= post.title %></h1>
-  <p class="muted" style="font-size:14px;margin:0 0 20px"><%= post.author || 'Elisha' %> · <%= post.createdAt.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) %></p>
+  <p class="muted" style="font-size:14px;margin:0 0 20px"><%= post.author || 'Elisha' %> · <%= new Date(post.createdAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Denver' }) %></p>
   <% if (post.coverImageUrl) { %><img src="<%= post.coverImageUrl %>" alt="" style="margin-bottom:24px"><% } %>
   <% if (post.shortDescription) { %><p style="font-size:20px;color:var(--muted)"><%= post.shortDescription %></p><% } %>
-  <div><%- post.content.replace(/\r?\n/g, "<br>") %></div>
+  <div class="post-body">
+    <% blocks.forEach(b => { %><% if (b.shirt) { %><div class="post-shirt"><%- include('../partials/v2/card', { p: b.shirt }) %></div><% } else { %><%- b.html %><% } %><% }) %>
+  </div>
+  <% if (more.length) { %>
+    <h2 style="margin-top:36px">Shirts in this post</h2>
+    <div class="grid post-grid"><% more.forEach(p => { %><%- include('../partials/v2/card', { p }) %><% }) %></div>
+  <% } %>
   <% if (post.hashtags && post.hashtags.length) { %><div class="tags" style="margin-top:24px"><% post.hashtags.forEach(t => { %><span>#<%= t %></span><% }) %></div><% } %>
-  <p style="margin-top:36px"><a class="btn ghost" href="/shop">Shop the shirts</a></p>
+  <div class="post-share">
+    <span class="muted">Share this post</span>
+    <a class="btn ghost" href="<%= pinUrl %>" target="_blank" rel="noopener">Pin it</a>
+    <a class="btn ghost" href="<%= fbUrl %>" target="_blank" rel="noopener">Facebook</a>
+    <button class="btn ghost" type="button" data-copy-link="<%= url %>">Copy link</button>
+  </div>
+  <p style="margin-top:28px"><a class="btn" href="/shop">Shop all the shirts</a></p>
 </div></article>
+<script>document.querySelectorAll('[data-copy-link]').forEach(b => b.addEventListener('click', async () => {
+  const u = b.dataset.copyLink;
+  try { if (navigator.share && matchMedia('(pointer:coarse)').matches) { await navigator.share({ title: document.title, url: u }); return; } await navigator.clipboard.writeText(u); b.textContent = 'Copied!'; }
+  catch (e) { if (e.name !== 'AbortError') prompt('Copy this link:', u); }
+}));</script>
 <%- include('../partials/v2/foot') %>

@@ -1,5 +1,7 @@
 <%- include('../partials/v2/head') %>
 <%
+  const isPost = typeof kind !== 'undefined' && kind === 'post';
+  const base = typeof socialBase !== 'undefined' ? socialBase : '/admin/products/' + product._id + '/social';
   const day = d => d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: new Date(d).getFullYear() === new Date().getFullYear() ? undefined : 'numeric', timeZone: 'America/Denver' }) : '';
 %>
 <style>
@@ -41,13 +43,22 @@
 </style>
 <section class="page gut ad"><div class="in so">
   <div class="ad-head">
+    <% if (isPost) { %>
+    <div><a href="/admin/blog" style="font-size:14px">← All posts</a>
+      <h1>Share · <em><%= product.name %></em></h1>
+      <p style="margin:6px 0 0"><a class="btn ghost" href="/admin/blog/edit/<%= product._id %>" style="padding:9px 14px">Edit the post</a>
+        <a class="btn ghost" href="/admin/social" style="padding:9px 14px">To post list</a></p>
+      <% if (post.draft) { %><p class="pf-error" style="margin:8px 0 0">This post is still a draft. Publish it before you share it, or the links won't work for anyone.</p><% } %>
+      <p class="muted" style="margin:6px 0 0;font-size:14px">Every caption links to the post, and the post links to the shirts. The pictures are the cover and the shirts in the post.</p></div>
+    <% } else { %>
     <div><a href="/admin/products" style="font-size:14px">← All shirts</a>
       <h1>Social · <em><%= product.name %></em></h1>
       <p style="margin:6px 0 0"><a class="btn ghost" href="/admin/products/edit/<%= product._id %>" style="padding:9px 14px">Edit</a>
         <a class="btn ghost" href="/admin/products/<%= product._id %>/styles" style="padding:9px 14px">Printify</a>
         <a class="btn ghost" href="/admin/social" style="padding:9px 14px">To post list</a></p>
       <p class="muted" style="margin:6px 0 0;font-size:13px">Linking the whole shop to Pinterest, Facebook, Instagram, Google or TikTok: see <a href="/admin/social#link-shop">Link your shop</a>.</p></div>
-    <a class="btn ghost" href="<%= url %>" target="_blank" rel="noopener">See it in the shop</a>
+    <% } %>
+    <a class="btn ghost" href="<%= url %>" target="_blank" rel="noopener"><%= isPost ? 'See the post' : 'See it in the shop' %></a>
   </div>
 
   <% if (saved === '1') { %><p class="pf-ok" role="status">Saved.</p><% } %>
@@ -56,11 +67,11 @@
 
   <% if (stats) { const me = stats.shirts[0]; const got = me ? Object.entries(me.from) : []; %>
     <p class="muted" style="margin:0;font-size:14px"><b>From social, last 90 days:</b>
-      <%= me ? `${me.visitors} visitor${me.visitors === 1 ? '' : 's'}, ${me.views} view${me.views === 1 ? '' : 's'}, ${me.orders} order${me.orders === 1 ? '' : 's'}${me.sales ? ` ($${me.sales.toFixed(2)})` : ''}` : 'no visitors or orders from social for this shirt yet' %><% if (got.length) { %> · <%= got.map(([k, f]) => `${k} ${f.visitors || 0}${f.orders ? ` (${f.orders} order${f.orders === 1 ? '' : 's'})` : ''}`).join(', ') %><% } %>.
+      <%= me ? `${me.visitors} visitor${me.visitors === 1 ? '' : 's'}, ${me.views} view${me.views === 1 ? '' : 's'}, ${me.orders} order${me.orders === 1 ? '' : 's'}${me.sales ? ` ($${me.sales.toFixed(2)})` : ''}` : (isPost ? 'no visitors from social for this post yet' : 'no visitors or orders from social for this shirt yet') %><% if (got.length) { %> · <%= got.map(([k, f]) => `${k} ${f.visitors || 0}${f.orders ? ` (${f.orders} order${f.orders === 1 ? '' : 's'})` : ''}`).join(', ') %><% } %>.
       <a href="/admin/social#results">All results</a></p>
   <% } %>
 
-  <form method="POST" action="/admin/products/<%= product._id %>/social" id="soForm" class="so">
+  <form method="POST" action="<%= base %>" id="soForm" class="so">
     <section class="ad-card">
       <div class="ad-card-head"><h2>1. Pick 1 to 5 pictures</h2><span class="muted">Tap them in the order you want. The first one is the cover. Tap again to take one out.</span></div>
       <p class="so-count" id="soPickMsg" aria-live="polite" style="margin:0"></p>
@@ -75,10 +86,11 @@
         <span class="muted">Shape:</span>
         <label><input type="radio" name="fit" value="fill" <%= fit !== 'whole' ? 'checked' : '' %>> Fill the frame (crops the edges)</label>
         <label><input type="radio" name="fit" value="whole" <%= fit === 'whole' ? 'checked' : '' %>> Show the whole photo</label>
-        <label><input type="checkbox" name="nameOnPin" value="1" <%= nameOnPin ? 'checked' : '' %>> Shirt name on the Pinterest cover</label>
+        <label><input type="checkbox" name="nameOnPin" value="1" <%= nameOnPin ? 'checked' : '' %>> <%= isPost ? 'Post title' : 'Shirt name' %> on the Pinterest cover</label>
       </div>
     </section>
 
+    <% if (!isPost) { %>
     <section class="ad-card" id="videos" style="scroll-margin-top:90px">
       <div class="ad-card-head"><h2>2. Short video <span class="muted" style="font-weight:400;font-size:15px">(optional)</span></h2><span class="muted">For Reels, TikTok and video pins. MP4 or MOV, up to <%= videoMax %> MB.</span></div>
       <% if (videos.length) { %>
@@ -98,6 +110,7 @@
           <progress id="soVidProg" max="100" value="0" hidden></progress><span class="so-count" id="soVidMsg" aria-live="polite"></span></div>
       <% } else { %><p class="muted" style="margin:0">Uploading needs the AWS keys in Render.</p><% } %>
     </section>
+    <% } %>
 
     <% platforms.forEach(pl => { %>
     <section class="ad-card so-plat" id="<%= pl.key %>" data-platform="<%= pl.key %>" data-w="<%= pl.w %>" data-h="<%= pl.h %>" data-max="<%= pl.max %>">
@@ -143,8 +156,8 @@
 
   <% videos.forEach((v, i) => { %><form id="vremove-<%= i %>" method="POST" action="/admin/products/<%= product._id %>/social/video/remove" hidden><input type="hidden" name="url" value="<%= v.url %>"></form><% }) %>
   <% platforms.forEach(pl => { %>
-    <form id="posted-<%= pl.key %>" method="POST" action="/admin/products/<%= product._id %>/social/posted" hidden><input type="hidden" name="platform" value="<%= pl.key %>"></form>
-    <form id="undo-<%= pl.key %>" method="POST" action="/admin/products/<%= product._id %>/social/undo" hidden><input type="hidden" name="platform" value="<%= pl.key %>"></form>
+    <form id="posted-<%= pl.key %>" method="POST" action="<%= base %>/posted" hidden><input type="hidden" name="platform" value="<%= pl.key %>"></form>
+    <form id="undo-<%= pl.key %>" method="POST" action="<%= base %>/undo" hidden><input type="hidden" name="platform" value="<%= pl.key %>"></form>
   <% }) %>
 </div></section>
 <script type="application/json" id="soData"><%- JSON.stringify({ name: product.name, slug: product.slug || String(product._id), productId: String(product._id), auto: Object.fromEntries(platforms.map(p => [p.key, { text: p.autoText, title: p.autoTitle }])) }).replace(/</g, '\\u003c') %></script>
