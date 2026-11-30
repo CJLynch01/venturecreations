@@ -22,6 +22,8 @@ function looksLikeBot(body) {
 router.get("/", (req, res) => {
   res.render("contact", {
     success: req.query.success,
+    subject: String(req.query.subject || "").slice(0, 120),
+    message: String(req.query.message || "").slice(0, 1000),
     stamp: formStamp(),
     page: "contact"
   });

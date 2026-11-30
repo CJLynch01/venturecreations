@@ -74,6 +74,7 @@ export const ETSY_LISTINGS = {
   "moonlit-witch": 4563418211, "dia-de-los-muertos-sugar-skull": 4563390605, "mandala-sugar-skull": 4569332972,
   "marigold-sugar-skull": 4569325729,
 };
+export const hasEtsy = p => Boolean(p?.etsyUrl || ETSY_LISTINGS[p?.slug]);
 export const etsyFor = p => p?.etsyUrl || (ETSY_LISTINGS[p?.slug] ? `https://www.etsy.com/listing/${ETSY_LISTINGS[p.slug]}` : ETSY_URL);
 export const INSTAGRAM_URL = "https://www.instagram.com/venturecreations.shop/";
 export const FACEBOOK_URL = "https://www.facebook.com/profile.php?id=61573874249602";

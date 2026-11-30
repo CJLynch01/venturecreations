@@ -7,7 +7,7 @@
     <h2 style="margin:0;font-size:24px">Shipping</h2>
     <ul style="margin:0;padding-left:20px;display:grid;gap:6px">
       <li>We ship to addresses in the United States.</li>
-      <li><b>Shipping outside the U.S.</b>, like to a missionary serving overseas? Order through <a href="<%= shop.ETSY_URL %>" target="_blank" rel="noopener">our Etsy shop</a>. It ships worldwide, and Etsy adds any VAT or local tax at checkout.</li>
+      <li><b>Shipping outside the U.S.</b>, like to a missionary serving overseas? Order through <a href="<%= shop.ETSY_URL %>" target="_blank" rel="noopener">our Etsy shop</a>. It ships worldwide, and Etsy adds any VAT or local tax at checkout. Don't see the shirt you want there? <a href="/contact?subject=Add%20a%20shirt%20to%20Etsy">Ask us</a> and we'll add it.</li>
       <li>Shipping is $<%= shop.SHIPPING_FLAT.toFixed(2) %> for the first shirt and $<%= shop.SHIPPING_EACH_EXTRA.toFixed(2) %> for each additional shirt, and <b>free on orders over $<%= shop.FREE_SHIPPING_OVER %></b>.</li>
       <li>Delivery usually takes <%= shop.SHIPPING_DAYS[0] %>–<%= shop.SHIPPING_DAYS[1] %> business days from your order.</li>
       <li>Your shirt is made after you order, then shipped to you.</li>
