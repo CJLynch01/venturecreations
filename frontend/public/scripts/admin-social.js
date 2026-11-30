@@ -68,6 +68,31 @@
     return c;
   }
 
+  // A wide picture (like a blog cover) on a tall platform: instead of cropping it, put the whole picture at the
+  // top and fill the rest with the next picked pictures, with the site name at the bottom.
+  const isWideForTall = (img, w, h) => h > w * 1.15 && img.width / img.height > 1.15;
+  function poster(img, others, w, h) {
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const x = c.getContext("2d"), m = Math.round(w * 0.04), foot = Math.round(h * 0.07);
+    x.fillStyle = "#f4f5f8"; x.fillRect(0, 0, w, h);
+    const iw = w - 2 * m, ih = Math.round(iw * img.height / img.width);
+    x.drawImage(img, m, m, iw, ih);
+    const top = m * 2 + ih, room = h - top - foot - m, tiles = others.slice(0, 2);
+    const coverIn = (im, bx, by, bw, bh) => {
+      const s = Math.max(bw / im.width, bh / im.height);
+      x.save(); x.beginPath(); x.rect(bx, by, bw, bh); x.clip();
+      x.drawImage(im, bx + (bw - im.width * s) / 2, by + (bh - im.height * s) / 2, im.width * s, im.height * s); x.restore();
+    };
+    if (tiles.length && room > h * 0.2) {
+      const tw = (iw - m * (tiles.length - 1)) / tiles.length;
+      tiles.forEach((im, i) => coverIn(im, m + i * (tw + m), top, tw, room));
+    }
+    x.fillStyle = "#1c2233"; x.textAlign = "center"; x.textBaseline = "middle";
+    x.font = `400 ${Math.round(foot * 0.42)}px Georgia, serif`;
+    x.fillText("venturecreations.net", w / 2, h - foot / 2 - m / 3);
+    return c;
+  }
+
   const made = new Map();   // platform -> [canvas]
   async function render(sec) {
     const key = sec.dataset.platform, w = +sec.dataset.w, h = +sec.dataset.h, max = +sec.dataset.max;
@@ -76,10 +101,13 @@
     strip.innerHTML = ""; made.set(key, []);
     msg.textContent = picked.length > max ? `${key === "x" ? "X" : sec.querySelector("h2").textContent} takes ${max}; the first ${max} are used.` : "";
     const canvases = [];
-    for (const [i, src] of list.entries()) {
+    const imgs = await Promise.all(list.map(src => load(src).catch(e => e)));
+    for (const [i, img] of imgs.entries()) {
       try {
-        const img = await load(src);
-        const c = draw(img, w, h, fit(), key === "pinterest" && i === 0 && nameOnPin() ? data.name : "");
+        if (img instanceof Error) throw img;
+        const c = isWideForTall(img, w, h)
+          ? poster(img, imgs.slice(i + 1).filter(m => !(m instanceof Error)), w, h)
+          : draw(img, w, h, fit(), key === "pinterest" && i === 0 && nameOnPin() ? data.name : "");
         canvases.push(c);
         const view = document.createElement("img");
         view.alt = `${key} picture ${i + 1}`; view.src = c.toDataURL("image/jpeg", 0.7);

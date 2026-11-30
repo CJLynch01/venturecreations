@@ -2,7 +2,7 @@
 // can have, how often to post the shirt again, and the page to post from. Change the numbers here.
 export const PLATFORMS = [
   { key: "pinterest", name: "Pinterest", w: 1000, h: 1500, max: 5, every: 30, link: true, chars: 500, titleChars: 100,
-    note: "Tall pictures do best. One picture links straight to the shirt; 2 to 5 make a carousel.",
+    note: "Tall pictures do best. One picture per pin, with the link. Post the other pictures as their own pins on later days (Pinterest only allows swipe-through carousels in paid ads).",
     open: "https://www.pinterest.com/pin-builder/" },
   { key: "instagram", name: "Instagram", w: 1080, h: 1350, max: 20, every: 45, link: false, chars: 2200,
     note: "Post from @venturecreations.shop. Up to 20 pictures in one post. Links don't work in captions, so it says \"link in bio\".",
