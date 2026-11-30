@@ -7,7 +7,7 @@ import Visit from "../models/Visit.js";
 import Order from "../models/Order.js";
 
 const TZ = "America/Denver";
-const BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|headless|lighthouse|pingdom|uptime|curl|wget|python|axios|node-fetch|google|bing|yandex|baidu|semrush|ahrefs|petal|bytespider|meta-external|whatsapp|telegram|discord|slack|skype|linkedin|scanner|monitor/i;
+const BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|facebookcatalog|facebot|meta-|headless|lighthouse|pingdom|uptime|curl|wget|python|axios|node-fetch|google|bing|yandex|baidu|semrush|ahrefs|petal|bytespider|meta-external|whatsapp|telegram|discord|slack|skype|linkedin|scanner|monitor/i;
 const SKIP = /^\/(admin|api|auth|webhook|cart|checkout|customer|success)|\.\w{2,5}$/;
 
 export const dayOf = d => new Date(d).toLocaleDateString("en-CA", { timeZone: TZ });
@@ -34,9 +34,13 @@ function visitorId(req, day) {
   return crypto.createHash("sha256").update(`${secret}|${day}|${req.ip}|${req.get("user-agent") || ""}`).digest("base64url").slice(0, 16);
 }
 
+// Meta (Facebook/Instagram) checks the shop catalog, checkout link and photos from its own network with an ordinary-looking
+// browser, so those visits are recognized by address (Meta's AS32934 ranges). Real shoppers come from phone/home networks.
+const META_V4 = ["31.13.", "66.220.", "69.63.", "69.171.", "157.240.", "173.252.", "179.60.", "185.60.", "185.89.", "102.132.", "103.4.96.", "129.134.", "147.75.208.", "163.70.", "163.77.", "204.15.20.", "57.141.", "57.144."];
+const isMeta = ip => { ip = String(ip || "").replace(/^::ffff:/, "").toLowerCase(); return ip.startsWith("2a03:2880:") || META_V4.some(p => ip.startsWith(p)); };
 const skipVisitor = req => {
   const ua = req.get("user-agent") || "";
-  return req.user?.role === "Admin" || !ua || BOT.test(ua) || process.env.ANALYTICS_OFF === "1";
+  return req.user?.role === "Admin" || !ua || BOT.test(ua) || isMeta(req.ip) || process.env.ANALYTICS_OFF === "1";
 };
 const save = (req, fields) => {
   const at = new Date(), day = dayOf(at);
