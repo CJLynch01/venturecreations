@@ -156,13 +156,16 @@ router.get("/admin/blog/:id/social", ensureAdmin, async (req, res) => {
     }));
     const { every } = await shirtsFor(post);
     const pictures = picturesForPost(post, every);
-    const picked = (post.social?.photos || []).filter(u => pictures.some(x => x.src === u)).slice(0, 5);
+    // The cover always comes first (a new cover replaces an old one in the picks)
+    let picked = (post.social?.photos || []).filter(u => pictures.some(x => x.src === u));
+    if (post.coverImageUrl) picked = [post.coverImageUrl, ...picked.filter(u => u !== post.coverImageUrl)];
+    picked = picked.slice(0, 5);
     const stats = await socialStats(90, new Map([[`/blog/${post.slug}`, post.title]]), `/blog/${post.slug}`).catch(() => null);
     res.render("admin/productSocial", {
       title: `Share · ${post.title}`, kind: "post", socialBase: `/admin/blog/${post._id}/social`,
       product: { _id: post._id, name: post.title, slug: "blog-" + post.slug }, post, url, platforms, pictures,
       picked: picked.length ? picked : pictures.slice(0, Math.min(5, pictures.length)).map(p => p.src),
-      fit: post.social?.fit || "fill", nameOnPin: post.social?.nameOnPin !== false,
+      fit: post.social?.fit || "fill", nameOnPin: post.social?.titleOnPin !== false,
       season: { seasonal: false }, saved: req.query.saved || "", stats,
       videos: [], uploadsEnabled: false, videoMax: 0,
     });
@@ -176,7 +179,7 @@ router.post("/admin/blog/:id/social", ensureAdmin, async (req, res) => {
     const b = req.body, social = { ...(post.social || {}) };
     social.photos = asList(b.photos).filter(okUrl).slice(0, 5);
     social.fit = b.fit === "whole" ? "whole" : "fill";
-    social.nameOnPin = b.nameOnPin === "1";
+    social.titleOnPin = b.nameOnPin === "1";   // post title on the Pinterest picture (on unless she turns it off)
     const caps = { ...(social.captions || {}) };
     for (const pl of PLATFORMS) {
       if (b[`cap_${pl.key}`] != null) {
