@@ -39,6 +39,14 @@
       <div class="line total"><span>Total</span><span class="tabnum"><%= money(c.total) %></span></div>
       <% if (c.toFreeShipping > 0) { %><div class="hint">You're <b class="tabnum"><%= money(c.toFreeShipping) %></b> away from free shipping.</div><% } %>
       <% if (c.nextTier) { %><div class="hint">Add <b><%= c.nextTier.need %></b> more shirt<%= c.nextTier.need > 1 ? 's' : '' %> for <%= Math.round(c.nextTier.off * 100) %>% off everything.</div><% } %>
+      <% if (!(typeof user !== 'undefined' && user && user.role === 'Admin')) { %>
+      <form class="vc-join vc-join-cart" data-join="cart" novalidate>
+        <label for="cart-email" class="lbl">Want 10% off this order?</label>
+        <div class="vc-join-row"><input type="email" id="cart-email" name="email" autocomplete="email" placeholder="Your email" required><button class="btn ghost" type="submit">Get code</button></div>
+        <input type="text" name="website" tabindex="-1" autocomplete="off" class="hp" aria-hidden="true">
+        <p class="vc-join-msg" aria-live="polite">Join our email list for a one-time 10% code. On the payment page, tap <b>Add promotion code</b> and enter it.</p>
+      </form>
+      <% } %>
       <button class="btn block" type="button" id="checkoutBtn">Check out securely</button>
       <div class="msg" id="checkoutMsg" role="alert"></div>
       <small class="muted">Payment, shipping and the final tax are handled by Stripe. You don't need an account.</small>

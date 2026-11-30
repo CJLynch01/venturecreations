@@ -3,7 +3,7 @@
   const day = d => d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Denver' }) : '';
   const on = subs.filter(s => s.status === 'subscribed');
   const bySource = on.reduce((a, s) => (a[s.source] = (a[s.source] || 0) + 1, a), {});
-  const names = { popup: 'pop-up', footer: 'footer', thanks: 'after buying', checkout: 'at checkout', admin: 'added by you', site: 'site' };
+  const names = { popup: 'pop-up', footer: 'footer', thanks: 'after buying', cart: 'in the cart', checkout: 'at checkout', admin: 'added by you', site: 'site' };
 %>
 <style>
   .em{display:grid;gap:18px}

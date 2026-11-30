@@ -721,3 +721,4 @@ footer.site .vc-join-row input{background:#fff}
 html.intl .intl-line{display:block;background:#fff6e0;color:var(--ink);padding:8px 10px;border-left:3px solid var(--mauve)}
 .an-carts{width:100%;border-collapse:collapse;font-size:14px}
 .an-carts th,.an-carts td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.vc-join-cart{border:1px dashed var(--line);padding:12px;margin:6px 0 4px;background:var(--card)}

@@ -15,7 +15,7 @@ const signupLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 8, standardHe
 router.post("/subscribe", signupLimiter, async (req, res) => {
   try {
     if (req.body.website) return res.json({ ok: true });                  // bots fill the hidden field
-    const source = ["popup", "footer", "thanks"].includes(req.body.source) ? req.body.source : "site";
+    const source = ["popup", "footer", "thanks", "cart"].includes(req.body.source) ? req.body.source : "site";
     const { sub, isNew } = await subscribe(req.body.email, source);
     if (req.session) req.session.subscribed = true;
     res.json({ ok: true, code: sub.code || "", again: !isNew });
