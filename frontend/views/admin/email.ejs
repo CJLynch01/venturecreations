@@ -41,7 +41,7 @@
 
   <form class="card" method="POST" action="/admin/email/send" onsubmit="return confirm('Send this to everyone on the list (<%= on.length %>)?')">
     <h2 style="margin:0">Send an email to the list</h2>
-    <p class="muted" style="margin:0;font-size:14px">Goes to all <%= on.length %> people on the list, one at a time. Gmail allows about 500 emails a day. Every email has an unsubscribe link and your mailing address at the bottom.</p>
+    <p class="muted" style="margin:0;font-size:14px">Goes to all <%= on.length %> people on the list, one at a time. Gmail allows about 500 emails a day. Every email has an unsubscribe link at the bottom.</p>
     <div class="field"><label for="em-subject">Subject (what shows in their inbox)</label><input id="em-subject" name="subject" maxlength="150" required placeholder="Christmas shirts are here 🎄"></div>
     <div class="field"><label for="em-title">Headline in the email (optional)</label><input id="em-title" name="title" maxlength="150" placeholder="Shirts for the whole family this Christmas"></div>
     <div class="field"><label for="em-body">Message (leave a blank line between paragraphs)</label><textarea id="em-body" name="body" required maxlength="8000"></textarea></div>
@@ -49,14 +49,13 @@
       <div class="field" style="flex:1"><label for="em-bl">Button text (optional)</label><input id="em-bl" name="buttonLabel" maxlength="40" placeholder="Shop Christmas shirts"></div>
       <div class="field" style="flex:2"><label for="em-bu">Button link</label><input id="em-bu" name="buttonUrl" placeholder="https://venturecreations.net/shop?c=christmas"></div>
     </div>
-    <div><button class="btn" type="submit" <%= job.running || !postalSet ? 'disabled' : '' %>>Send to the list</button>
-      <% if (!postalSet) { %><span class="muted" style="font-size:14px">Add the mailing address below first.</span><% } %></div>
+    <div><button class="btn" type="submit" <%= job.running ? 'disabled' : '' %>>Send to the list</button></div>
   </form>
 
   <form class="card" method="POST" action="/admin/email/postal">
-    <h2 style="margin:0">Mailing address for emails</h2>
-    <p class="muted" style="margin:0;font-size:14px">The law (CAN-SPAM) requires a real mailing address at the bottom of every marketing email. A P.O. box works if you'd rather not show your home address.</p>
-    <div class="em-row"><input name="postal" maxlength="200" value="<%= postalSet ? postal : '' %>" placeholder="Venture Creations · PO Box 123 · Ogden, UT 84405" aria-label="Mailing address"><button class="btn ghost" type="submit">Save</button></div>
+    <h2 style="margin:0">Mailing address for emails (optional)</h2>
+    <p class="muted" style="margin:0;font-size:14px">Leave this empty to show no address. If you get a P.O. box later, put it here and it shows at the bottom of list emails.</p>
+    <div class="em-row"><input name="postal" maxlength="200" value="<%= postalSet ? postal : '' %>" placeholder="P.O. box (optional)" aria-label="Mailing address"><button class="btn ghost" type="submit">Save</button></div>
   </form>
 
   <form class="card" method="POST" action="/admin/email/add">

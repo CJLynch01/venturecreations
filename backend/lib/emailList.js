@@ -14,9 +14,9 @@ export const siteBase = () => (process.env.CLIENT_URL || "https://venturecreatio
 export const unsubscribeUrl = s => `${siteBase()}/unsubscribe/${s.token}`;
 export const validEmail = e => /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i.test(String(e || "").trim());
 
-// The mailing address the law requires at the bottom of every marketing email (set on the admin Email page)
+// Optional mailing address for the bottom of list emails (set on the admin Email page)
 export async function postalAddress() {
-  return (await Setting.findOne({ key: "email.postal" }).lean())?.value || "Venture Creations · Utah, USA";
+  return (await Setting.findOne({ key: "email.postal" }).lean())?.value || "";   // optional; nothing is shown when empty
 }
 
 // A one-time 10% code from Stripe (works once, for 90 days). The test site has no Stripe, so it gets a pretend one.

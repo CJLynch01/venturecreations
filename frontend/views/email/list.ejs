@@ -26,8 +26,8 @@
     <% } %>
   </td></tr>
   <tr><td style="padding:16px 28px 24px;border-top:1px solid <%= line %>;font-size:12px;line-height:1.6;color:<%= muted %>">
-    You're getting this because you joined the Venture Creations list. <a href="<%= unsubscribeUrl %>" style="color:<%= muted %>">Unsubscribe</a> anytime with one click.<br>
-    <%= postal %>
+    You're getting this because you joined the Venture Creations list. <a href="<%= unsubscribeUrl %>" style="color:<%= muted %>">Unsubscribe</a> anytime with one click.<% if (postal) { %><br>
+    <%= postal %><% } %>
   </td></tr>
 </table></td></tr></table>
 </body></html>

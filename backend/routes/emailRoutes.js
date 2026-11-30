@@ -56,7 +56,6 @@ router.post("/admin/email/add", ensureAdmin, async (req, res) => {
 });
 router.post("/admin/email/send", ensureAdmin, async (req, res) => {
   try {
-    if (!(await Setting.findOne({ key: "email.postal" }).lean())?.value) throw new Error("Add the mailing address first (the law requires it on every email).");
     const subject = String(req.body.subject || "").trim().slice(0, 150);
     if (!subject || !String(req.body.body || "").trim()) throw new Error("Add a subject and a message.");
     await sendAnnouncement({ subject, title: String(req.body.title || "").trim().slice(0, 150), body: String(req.body.body).slice(0, 8000),
