@@ -16,10 +16,10 @@ const transport = mailEnabled
   ? nodemailer.createTransport({ host, port, secure: port === 465, auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } })
   : null;
 
-export async function sendMail({ to, bcc, subject, text, html }) {
+export async function sendMail({ to, bcc, subject, text, html, headers }) {
   if (!transport) throw new Error("Email isn't set up (SMTP_USER / SMTP_PASS missing)");
   const from = process.env.MAIL_FROM || `Venture Creations <${process.env.SMTP_USER}>`;
-  await transport.sendMail({ from, to, bcc, replyTo: process.env.SMTP_USER, subject, text, html });
+  await transport.sendMail({ from, to, bcc, replyTo: process.env.SMTP_USER, subject, text, html, ...(headers ? { headers } : {}) });
 }
 
 // The shop's own address (gets a copy of every order email)

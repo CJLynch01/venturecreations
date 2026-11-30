@@ -1,0 +1,78 @@
+<%- include('../partials/v2/head') %>
+<%
+  const day = d => d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Denver' }) : '';
+  const on = subs.filter(s => s.status === 'subscribed');
+  const bySource = on.reduce((a, s) => (a[s.source] = (a[s.source] || 0) + 1, a), {});
+  const names = { popup: 'pop-up', footer: 'footer', thanks: 'after buying', checkout: 'at checkout', admin: 'added by you', site: 'site' };
+%>
+<style>
+  .em{display:grid;gap:18px}
+  .em-stats{display:flex;flex-wrap:wrap;gap:10px}
+  .em-stat{border:1px solid var(--line);background:var(--card);padding:12px 16px}
+  .em-stat b{display:block;font-family:var(--display);font-size:30px;font-weight:400}
+  .em-table{border-collapse:collapse;width:100%;font-size:14px}
+  .em-table th,.em-table td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
+  .em-off{color:var(--muted);text-decoration:line-through}
+  .em form.card{display:grid;gap:12px}
+  .em textarea{min-height:160px}
+  .em-row{display:flex;gap:8px;flex-wrap:wrap}
+  .em-row input{flex:1;min-width:200px}
+</style>
+<section class="page gut ad"><div class="in em">
+  <div class="ad-head"><div><a href="/admin" style="font-size:14px">← Admin</a><h1>Email <em>list</em></h1>
+    <p class="muted" style="margin:6px 0 0">People who asked for new designs and deals. They join from the pop-up, the footer, after buying, or by ticking the box at checkout. New sign-ups get a one-time 10% code by email.</p></div>
+    <a class="btn ghost" href="/admin/email/list.csv">Download the list</a></div>
+
+  <% if (saved === 'postal') { %><p class="pf-ok" role="status">Saved.</p><% } %>
+  <% if (saved === 'added') { %><p class="pf-ok" role="status">Added, and the welcome email is on its way.</p><% } %>
+  <% if (saved === 'sending') { %><p class="pf-ok" role="status">Sending now. You can leave this page; it keeps going.</p><% } %>
+  <% if (error) { %><p class="pf-error" role="alert"><%= error %></p><% } %>
+  <% if (!mailEnabled) { %><p class="pf-error">Email isn't set up on this site, so nothing will send.</p><% } %>
+
+  <div class="em-stats">
+    <div class="em-stat"><b class="tabnum"><%= on.length %></b>on the list</div>
+    <% Object.entries(bySource).forEach(([k, n]) => { %><div class="em-stat"><b class="tabnum"><%= n %></b>joined <%= names[k] || k %></div><% }) %>
+    <div class="em-stat"><b class="tabnum"><%= subs.length - on.length %></b>unsubscribed</div>
+  </div>
+
+  <% if (job.running || job.total) { %>
+    <p class="card" id="emJob" style="margin:0">"<%= job.subject %>": <b class="tabnum"><%= job.sent %></b> of <%= job.total %> sent<%= job.failed ? `, ${job.failed} failed` : '' %><%= job.running ? ' (still sending…)' : ' (done)' %></p>
+  <% } %>
+
+  <form class="card" method="POST" action="/admin/email/send" onsubmit="return confirm('Send this to everyone on the list (<%= on.length %>)?')">
+    <h2 style="margin:0">Send an email to the list</h2>
+    <p class="muted" style="margin:0;font-size:14px">Goes to all <%= on.length %> people on the list, one at a time. Gmail allows about 500 emails a day. Every email has an unsubscribe link and your mailing address at the bottom.</p>
+    <div class="field"><label for="em-subject">Subject (what shows in their inbox)</label><input id="em-subject" name="subject" maxlength="150" required placeholder="Christmas shirts are here 🎄"></div>
+    <div class="field"><label for="em-title">Headline in the email (optional)</label><input id="em-title" name="title" maxlength="150" placeholder="Shirts for the whole family this Christmas"></div>
+    <div class="field"><label for="em-body">Message (leave a blank line between paragraphs)</label><textarea id="em-body" name="body" required maxlength="8000"></textarea></div>
+    <div class="em-row">
+      <div class="field" style="flex:1"><label for="em-bl">Button text (optional)</label><input id="em-bl" name="buttonLabel" maxlength="40" placeholder="Shop Christmas shirts"></div>
+      <div class="field" style="flex:2"><label for="em-bu">Button link</label><input id="em-bu" name="buttonUrl" placeholder="https://venturecreations.net/shop?c=christmas"></div>
+    </div>
+    <div><button class="btn" type="submit" <%= job.running || !postalSet ? 'disabled' : '' %>>Send to the list</button>
+      <% if (!postalSet) { %><span class="muted" style="font-size:14px">Add the mailing address below first.</span><% } %></div>
+  </form>
+
+  <form class="card" method="POST" action="/admin/email/postal">
+    <h2 style="margin:0">Mailing address for emails</h2>
+    <p class="muted" style="margin:0;font-size:14px">The law (CAN-SPAM) requires a real mailing address at the bottom of every marketing email. A P.O. box works if you'd rather not show your home address.</p>
+    <div class="em-row"><input name="postal" maxlength="200" value="<%= postalSet ? postal : '' %>" placeholder="Venture Creations · PO Box 123 · Ogden, UT 84405" aria-label="Mailing address"><button class="btn ghost" type="submit">Save</button></div>
+  </form>
+
+  <form class="card" method="POST" action="/admin/email/add">
+    <h2 style="margin:0">Add someone</h2>
+    <p class="muted" style="margin:0;font-size:14px">Only people who asked to be on the list. They get the welcome email with a 10% code.</p>
+    <div class="em-row"><input type="email" name="email" required placeholder="name@example.com" aria-label="Email to add"><button class="btn ghost" type="submit">Add</button></div>
+  </form>
+
+  <div class="card">
+    <h2 style="margin:0 0 8px">Everyone (<%= subs.length %>)</h2>
+    <% if (!subs.length) { %><p class="ad-empty">No one yet. Sign-ups show up here.</p><% } else { %>
+    <div class="tablewrap"><table class="em-table">
+      <thead><tr><th>Email</th><th>Joined</th><th>From</th><th>Code</th></tr></thead>
+      <tbody><% subs.forEach(s => { %><tr><td class="<%= s.status === 'subscribed' ? '' : 'em-off' %>"><%= s.email %></td><td><%= day(s.createdAt) %></td><td><%= names[s.source] || s.source %></td><td class="tabnum"><%= s.code || '—' %></td></tr><% }) %></tbody>
+    </table></div><% } %>
+  </div>
+</div></section>
+<% if (job.running) { %><script>setTimeout(() => location.reload(), 5000);</script><% } %>
+<%- include('../partials/v2/foot') %>

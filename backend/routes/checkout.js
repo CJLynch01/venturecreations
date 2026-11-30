@@ -50,7 +50,7 @@ router.post('/create-checkout-session', async (req, res) => {
       tax_behavior: 'exclusive',
     } }];
 
-    const session = await stripe.checkout.sessions.create({
+    const params = {
       mode: 'payment',
       line_items: lineItems,
       shipping_address_collection: { allowed_countries: ['US'] },
@@ -60,8 +60,20 @@ router.post('/create-checkout-session', async (req, res) => {
       // Who placed it, so the paid order lands in the right account (not matched by the email typed at Stripe)
       ...(req.user?._id ? { client_reference_id: String(req.user._id) } : {}),
       success_url: `${base}/success`,
+      // Welcome codes (10% off) are typed in at checkout
+      allow_promotion_codes: true,
       cancel_url: `${base}/cart`,
-    });
+    };
+    // Stripe's own "email me news and offers" box, and a link back if they don't finish (the "you left something"
+    // email goes only to people who ticked it). If Stripe ever refuses these, checkout still works without them.
+    let session;
+    try {
+      session = await stripe.checkout.sessions.create({ ...params, consent_collection: { promotions: 'auto' },
+        after_expiration: { recovery: { enabled: true, allow_promotion_codes: true } } });
+    } catch (e) {
+      console.error('Checkout without the email box:', e.message);
+      session = await stripe.checkout.sessions.create(params);
+    }
 
     // Remember exactly what's in this checkout (Printify product and variant for printed shirts)
     await recordCheckout(session.id, cart, socialOf(req)).catch(err => console.error('Could not record checkout lines:', err.message));

@@ -3,6 +3,12 @@
   <div class="brandcol">
     <h3>Venture <em>Creations</em></h3>
     <p>Custom shirts to support all of life's ventures. Made to order, with discounts for groups.</p>
+    <form class="vc-join" data-join="footer" novalidate>
+      <label for="ft-email" class="lbl">Get 10% off your first order</label>
+      <div class="vc-join-row"><input type="email" id="ft-email" name="email" autocomplete="email" placeholder="Your email" required><button class="btn" type="submit">Join</button></div>
+      <input type="text" name="website" tabindex="-1" autocomplete="off" class="hp" aria-hidden="true">
+      <p class="vc-join-msg" aria-live="polite">New designs, holiday shirts and the occasional deal. Unsubscribe anytime.</p>
+    </form>
   </div>
   <div><h3>Shop</h3><ul>
     <li><a href="/shop">All shirts</a></li>
@@ -41,6 +47,20 @@
 </aside>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>window.VC = { freeShippingOver: <%= shop.FREE_SHIPPING_OVER %> };</script>
+<% const joinPopup = !(user && user.role === 'Admin') && !/^\/(admin|cart|checkout|success|unsubscribe|auth|customer)/.test(path) && !(typeof session !== 'undefined' && session && session.subscribed); %>
+<% if (joinPopup) { %>
+<div class="vc-pop" id="vcPop" role="dialog" aria-labelledby="vcPopTitle" hidden>
+  <button class="x" type="button" data-close aria-label="Close">×</button>
+  <div class="eyebrow">Join the list</div>
+  <h2 id="vcPopTitle">Get <em>10% off</em> your first order</h2>
+  <p class="muted">New designs, holiday shirts and the occasional deal. No spam, unsubscribe anytime.</p>
+  <form class="vc-join" data-join="popup" novalidate>
+    <div class="vc-join-row"><input type="email" name="email" autocomplete="email" placeholder="Your email" required aria-label="Your email"><button class="btn" type="submit">Get my code</button></div>
+    <input type="text" name="website" tabindex="-1" autocomplete="off" class="hp" aria-hidden="true">
+    <p class="vc-join-msg" aria-live="polite"></p>
+  </form>
+</div>
+<% } %>
 <% if (!(user && user.role === 'Admin') && !/^\/admin/.test(path)) { %>
 <script>
 // Visit counter for the shop's own Analytics page: sent once the page has been on screen for 2 seconds

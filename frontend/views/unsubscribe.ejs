@@ -1,0 +1,16 @@
+<%- include('partials/v2/head') %>
+<section class="page gut"><div class="narrow" style="display:grid;gap:16px;text-align:center;justify-items:center;padding-block:40px">
+  <% if (!sub) { %>
+    <h1 style="font-size:clamp(30px,4.5vw,46px)">That link has <em>expired</em></h1>
+    <p class="muted">If you're still getting emails you don't want, just reply to one and we'll take you off.</p>
+  <% } else if (sub.status === 'subscribed') { %>
+    <h1 style="font-size:clamp(30px,4.5vw,46px)">You're <em>back on the list</em></h1>
+    <p class="muted"><%= sub.email %> will get new designs and deals again.</p>
+  <% } else { %>
+    <h1 style="font-size:clamp(30px,4.5vw,46px)">You're <em>unsubscribed</em></h1>
+    <p class="muted"><%= sub.email %> won't get any more emails from our list. Order receipts and shipping emails still come when you buy.</p>
+    <form method="POST" action="/unsubscribe/<%= sub.token %>/rejoin"><button class="btn ghost" type="submit">Oops, keep me on the list</button></form>
+  <% } %>
+  <a class="btn" href="/shop">Back to the shop</a>
+</div></section>
+<%- include('partials/v2/foot') %>

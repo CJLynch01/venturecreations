@@ -684,3 +684,22 @@ footer.site .copy{grid-column:1/-1;border-top:1px solid var(--line);padding-top:
 .iv-paidform{display:flex;gap:8px;margin:0}
 .iv-paidform select{font:inherit;font-size:14px;padding:8px;border:1px solid var(--line);background:var(--card)}
 @media (max-width:640px){.iv-row3{grid-template-columns:1fr 1fr}.iv-line{grid-template-columns:1fr 1fr}.iv-line .iv-x{grid-column:2;justify-self:end;width:46px}}
+
+/* Email list sign-up: footer, thank-you page and the pop-up */
+.vc-join{display:grid;gap:8px;margin-top:14px}
+.vc-join-row{display:flex;gap:8px}
+.vc-join-row input{flex:1;min-width:0;padding:11px 12px;border:1px solid var(--line);font:inherit;background:#fff;color:var(--ink)}
+.vc-join-row .btn{white-space:nowrap}
+.vc-join-msg{margin:0;font-size:13px;color:var(--muted)}
+.vc-join-msg.ok{color:var(--green);font-weight:600}
+.vc-join-msg.err{color:#b3261e}
+.vc-join .hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+.vc-code{font-family:ui-monospace,Consolas,monospace;font-size:18px;font-weight:700;letter-spacing:.06em;color:var(--brand);border:2px dashed var(--brand);padding:6px 10px;display:inline-block;margin-top:4px}
+footer.site .vc-join-row input{background:#fff}
+.vc-pop{position:fixed;right:18px;bottom:18px;z-index:60;width:min(380px,calc(100vw - 32px));background:var(--card);border:1px solid var(--line);box-shadow:0 18px 50px rgba(28,34,51,.22);padding:22px 20px 18px;display:grid;gap:8px}
+.vc-pop[hidden]{display:none}
+.vc-pop h2{font-size:28px;line-height:1.1}
+.vc-pop h2 em{color:var(--mauve)}
+.vc-pop .muted{margin:0;font-size:14px}
+.vc-pop .x{position:absolute;top:6px;right:8px;border:0;background:none;font-size:26px;line-height:1;cursor:pointer;color:var(--muted);padding:4px 8px}
+@media (max-width:560px){.vc-pop{right:16px;left:16px;bottom:16px;width:auto}}

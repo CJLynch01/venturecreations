@@ -6,6 +6,7 @@ import User from "../models/User.js";
 import { orderFromSession, nextOrderNumber } from "../lib/orders.js";
 import { sendReceipt } from "../lib/invoice.js";
 import { startPrintify } from "../lib/printifyOrders.js";
+import { subscribe, remindAbandoned } from "../lib/emailList.js";
 
 const router = express.Router();
 
@@ -41,6 +42,9 @@ router.post("/", express.raw({ type: "application/json" }), async (req, res) => 
       if (pending?.social) order.socialSource = pending.social;
       if (!order.shippingAddress?.line1) console.error(`Order ${session.id} has no shipping address; check it in Stripe`);
       await order.save();
+      // They ticked "email me news and offers" at checkout: add them to the list (no code; they just bought)
+      if (fullSession.consent?.promotions === "opt_in" && order.email)
+        subscribe(order.email, "checkout", { withCode: false }).catch(err => console.error("List add failed:", err.message));
       // Receipt to the customer (copy to the shop); a mail problem never loses the order
       sendReceipt(order).catch(err => console.error(`Receipt email failed for ${session.id}:`, err.message));
       // Printed shirts: build the Printify draft and email the shop to approve it (never blocks saving the order)
@@ -57,6 +61,12 @@ router.post("/", express.raw({ type: "application/json" }), async (req, res) => 
       console.error("Error saving order:", err);
       return res.status(500).send("Error processing order");
     }
+  }
+
+  // A checkout ran out without paying: one "you left something" email, only if they asked for emails
+  if (event.type === "checkout.session.expired") {
+    try { await remindAbandoned(event.data.object); }
+    catch (err) { console.error("Cart reminder failed:", err.message); }
   }
 
   res.sendStatus(200);

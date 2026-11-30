@@ -3,6 +3,12 @@
   <div class="eyebrow">Order placed</div>
   <h1 style="font-size:clamp(34px,5vw,54px)">Thank <em>you!</em></h1>
   <p class="muted" style="font-size:18px"><%= message %></p>
+  <form class="vc-join card" data-join="thanks" novalidate style="width:100%;max-width:460px;text-align:left">
+    <label for="ty-email" class="lbl">Want new designs and deals by email?</label>
+    <div class="vc-join-row"><input type="email" id="ty-email" name="email" autocomplete="email" placeholder="Your email" required><button class="btn" type="submit">Join</button></div>
+    <input type="text" name="website" tabindex="-1" autocomplete="off" class="hp" aria-hidden="true">
+    <p class="vc-join-msg" aria-live="polite">You'll also get 10% off your next order.</p>
+  </form>
   <div class="buyrow"><a class="btn" href="/shop">Keep shopping</a><% if (user) { %><a class="btn ghost" href="/customer/dashboard">My orders</a><% } %></div>
 </div></section>
 <%- include('../partials/v2/foot') %>
